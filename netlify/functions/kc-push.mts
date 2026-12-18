@@ -1,5 +1,7 @@
-// POST /api/kc/push — creates EMAIL / SMS / SOCIAL subtasks under the event (or group) card,
-// assigned to Randi. An existing SOCIAL subtask is updated instead of duplicated.
+// POST /api/kc/push — puts EMAIL / SMS / SOCIAL content under the event (or group) card,
+// assigned to Randi. If the card already has a subtask of that kind (matched by EMAILS / SMS / SOCIAL
+// task type, or a name containing EMAIL / SMS / SOCIAL), it's filled in and keeps its own name instead
+// of a duplicate being made. Same behavior as /api/cn/push.
 // Week calendar mode sends `socials: [{ parentId, caption, imageUrl, due }]` — one SOCIAL per
 // promoted event, each under that event's own card, while EMAIL + SMS go under `parentId`.
 import {
@@ -10,7 +12,14 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // Noon US Central lands on the intended calendar day for every US time zone.
 const dueMs = (d: string) => Date.parse(`${d}T17:00:00Z`);
 
-type Job = { name: "EMAIL" | "SMS" | "SOCIAL"; text?: string; content: string; due: string };
+type Kind = "EMAIL" | "SMS" | "SOCIAL";
+type Job = { name: Kind; text?: string; content: string; due: string };
+
+// An existing subtask counts as this kind if it has the kind's task type or its name says so.
+function matches(s: any, kind: Kind) {
+  if (s?.custom_item_id != null && Number(s.custom_item_id) === TYPE_IDS[kind]) return true;
+  return new RegExp(`\\b${kind}S?\\b`).test(String(s?.name || "").trim().toUpperCase());
+}
 
 export default async (req: Request) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -64,9 +73,7 @@ export default async (req: Request) => {
     const fields = [{ id: F_CONTENT, value: j.content }];
     if (j.text) fields.push({ id: F_TEXT, value: j.text });
     try {
-      const prior = j.name === "SOCIAL"
-        ? (parent.subtasks || []).find((s: any) => String(s.name || "").trim().toUpperCase() === "SOCIAL")
-        : null;
+      const prior = (parent.subtasks || []).find((s: any) => matches(s, j.name));
       if (prior) {
         await cu(`/task/${prior.id}`, token, {
           method: "PUT",
@@ -75,7 +82,7 @@ export default async (req: Request) => {
         for (const f of fields) {
           await cu(`/task/${prior.id}/field/${f.id}`, token, { method: "POST", body: JSON.stringify({ value: f.value }) });
         }
-        results.push({ name: j.name, action: "updated", id: prior.id, url: prior.url || `https://app.clickup.com/t/${prior.id}`, ...where });
+        results.push({ name: prior.name || j.name, action: "updated", id: prior.id, url: prior.url || `https://app.clickup.com/t/${prior.id}`, ...where });
       } else {
         const t = await cu(`/list/${loc.list}/task`, token, {
           method: "POST",
@@ -89,8 +96,8 @@ export default async (req: Request) => {
             custom_fields: fields,
           }),
         });
-        // Remember it so a second SOCIAL for the same card updates instead of duplicating.
-        if (j.name === "SOCIAL") (parent.subtasks ||= []).push({ id: t.id, name: "SOCIAL", url: t.url });
+        // Remember it so a second push of the same kind to this card updates instead of duplicating.
+        (parent.subtasks ||= []).push({ id: t.id, name: j.name, url: t.url, custom_item_id: TYPE_IDS[j.name] });
         results.push({ name: j.name, action: "created", id: t.id, url: t.url, ...where });
       }
     } catch (e: any) {
