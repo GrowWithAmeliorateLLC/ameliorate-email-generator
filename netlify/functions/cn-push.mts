@@ -1,6 +1,6 @@
 // POST /api/cn/push — puts EMAIL / SMS / SOCIAL content under the event card, assigned to Randi.
-// If the card already has a subtask of that type (EMAILS / SMS / SOCIAL task type), it's filled in
-// and kept under its own name. Otherwise a new one is created, named the way this center already names
+// If the card already has a subtask of that kind (EMAILS / SMS / SOCIAL task type, or a name like
+// "CRM EMAIL"), its Text and Content fields are filled in and it keeps its own name. Otherwise a new one is created, named the way this center already names
 // them (e.g. "CRM EMAIL", "MC EMAIL", "LL SMS"), falling back to EMAIL / SMS / SOCIAL.
 import {
   CN_LOCATIONS as LOCATIONS, RANDI_ID, F_TEXT, F_CONTENT, TYPE_IDS, clickupToken, checkPass, cu, json,
@@ -10,6 +10,13 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // Noon US Central lands on the intended calendar day across North American time zones.
 const dueMs = (d: string) => Date.parse(`${d}T17:00:00Z`);
 type Kind = "EMAIL" | "SMS" | "SOCIAL";
+
+// An existing subtask counts as this kind if it has the kind's task type or its name says so
+// ("EMAIL", "CRM EMAIL", "MC EMAILS", "LL SMS", "SOCIAL POST"). Same rule as /api/kc/push.
+function matches(s: any, kind: Kind) {
+  if (s?.custom_item_id != null && Number(s.custom_item_id) === TYPE_IDS[kind]) return true;
+  return new RegExp(`\\b${kind}S?\\b`).test(String(s?.name || "").trim().toUpperCase());
+}
 
 // Most recent subtask name this list uses for each task type.
 async function namingFor(list: string, token: string): Promise<Record<Kind, string>> {
@@ -55,6 +62,11 @@ export default async (req: Request) => {
   }
   const existing: any[] = parent.subtasks || [];
 
+  // Never push a service this center doesn't get from us, even if the page sends it.
+  const sv = loc.services || { email: true, sms: true, social: true };
+  if (!sv.email) delete b.email;
+  if (!sv.sms) delete b.sms;
+  if (!sv.social) delete b.social;
   const jobs: { kind: Kind; text?: string; content: string; due: string }[] = [];
   if (b.email?.html) jobs.push({ kind: "EMAIL", text: b.email.subject || "", content: b.email.html, due: b.dueDates?.email });
   if (b.sms?.text) jobs.push({ kind: "SMS", content: b.sms.text, due: b.dueDates?.sms });
@@ -70,8 +82,7 @@ export default async (req: Request) => {
     const fields = [{ id: F_CONTENT, value: j.content }];
     if (j.text) fields.push({ id: F_TEXT, value: j.text });
     try {
-      const prior = existing.find((s) =>
-        s.custom_item_id === TYPE_IDS[j.kind] || String(s.name || "").trim().toUpperCase().endsWith(j.kind));
+      const prior = existing.find((s) => matches(s, j.kind));
       if (prior) {
         await cu(`/task/${prior.id}`, token, {
           method: "PUT",
@@ -90,6 +101,8 @@ export default async (req: Request) => {
             custom_item_id: TYPE_IDS[j.kind], custom_fields: fields,
           }),
         });
+        // Remember it so a second push of the same kind to this card updates instead of duplicating.
+        existing.push({ id: t.id, name, url: t.url, custom_item_id: TYPE_IDS[j.kind] });
         results.push({ name, action: "created", id: t.id, url: t.url });
       }
     } catch (e: any) {
