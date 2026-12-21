@@ -6,7 +6,7 @@ export default async () => {
   return json({
     locations: Object.values(CN_LOCATIONS).map((l) => ({
       id: l.id, name: l.name, short: l.short, country: l.country, page: l.page, address: l.address,
-      phone: l.phone, email: l.email, facebook: l.facebook, instagram: l.instagram,
+      phone: l.phone, email: l.email, facebook: l.facebook, instagram: l.instagram, services: l.services,
     })),
     ready: { claude: !!env("ANTHROPIC_API_KEY"), clickup: !!clickupToken(), passcode: !!env("KC_APP_PASSCODE") },
   });

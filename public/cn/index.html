@@ -80,7 +80,7 @@
           <select id="loc"></select>
         </div>
         <div>
-          <label>Services this center has (check ClickUp or HoneyBook)</label>
+          <label>Services this center has</label>
           <div class="checks" style="padding-top:6px">
             <label><input type="checkbox" id="svcEmail"> Email</label>
             <label><input type="checkbox" id="svcSms"> SMS</label>
@@ -261,6 +261,15 @@ function cleanName(n) { return (n || "").replace(/^\([^)]*\)\s*/, "").replace(/\
 
 $("loc").onchange = async () => {
   const id = $("loc").value; SEL = { promote: [], also: [] }; show($("detailsCard"), false); show($("results"), false);
+  // Same idea as the KC app: each center's services come from the app's center list. Boxes it doesn't
+  // have are unchecked and locked; boxes it has start checked and can be unchecked for one campaign.
+  const sv = (LOCS[id] && LOCS[id].services) || null;
+  [["svcEmail", "email"], ["svcSms", "sms"], ["svcSocial", "social"]].forEach(([k, key]) => {
+    const has = !sv || !!sv[key]; $(k).disabled = !has; $(k).checked = has;
+  });
+  const names = sv ? [["email", "Email"], ["sms", "SMS"], ["social", "Social"]].filter(([k]) => sv[k]).map(([, n]) => n) : [];
+  $("svcNote").textContent = !sv ? "" : names.length === 3 ? "This center gets email, SMS and social." : names.length ? `This center gets ${names.join(" + ")} only.` : "This center has no email, SMS or social with us (ads only).";
+  show($("svcNote"), !!sv);
   if (!id) return;
   $("events").innerHTML = `<div class="muted" style="margin-top:8px">Loading events…</div>`;
   show($("locErr"), false);

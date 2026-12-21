@@ -10,7 +10,9 @@ export interface CnLocation {
   id: string; name: string; short: string; list: string; country: string;
   page: string; address: string; phone: string; email: string; facebook: string; instagram: string;
   notes: string;
+  services?: Services;
 }
+export interface Services { email: boolean; sms: boolean; social: boolean }
 
 const LIST: CnLocation[] = [
   {"id": "AlisoViejo", "name": "Code Ninjas Aliso Viejo", "short": "Aliso Viejo, CA", "list": "901305652685", "country": "US", "page": "https://www.codeninjas.com/ca-aliso-viejo", "address": "27792 Aliso Creek Rd, Ste. B180, Aliso Viejo, CA 92656", "phone": "(949) 391-3855", "email": "alisoviejoca@codeninjas.com", "facebook": "https://www.facebook.com/CodeNinjasAlisoViejo", "instagram": "https://www.instagram.com/codeninjasalisoviejo/", "notes": ""},
@@ -53,6 +55,53 @@ const LIST: CnLocation[] = [
   {"id": "Woodbury", "name": "Code Ninjas Woodbury", "short": "Woodbury, MN", "list": "901327932904", "country": "US", "page": "https://www.codeninjas.com/mn-woodbury", "address": "Woodbury, MN", "phone": "", "email": "", "facebook": "", "instagram": "https://www.instagram.com/codeninjaswoodbury/", "notes": "PRE-OPEN center (codeninjas.com shows 'coming soon / join the waitlist'). Promote the event's own registration, but never say the center is open for weekly programs; waitlist framing for anything beyond this event."},
   {"id": "YorbaLinda", "name": "Code Ninjas Yorba Linda", "short": "Yorba Linda, CA", "list": "1400720000007034", "country": "US", "page": "https://www.codeninjas.com/ca-yorba-linda", "address": "664 N Rose Dr, Placentia, CA 92870", "phone": "714-462-2633", "email": "", "facebook": "", "instagram": "", "notes": ""}
 ];
+
+// What each center gets from us, so the page checks (and locks) the right boxes, the way the KC app
+// does for social-only studios. Read 12/21/2026 off the EMAILS / SMS / SOCIAL subtasks each center's
+// content automation made since 11/1/2026. Centers with nothing (Palm Harbor, Woodbury) are ads-only today.
+// Change a row here when a center adds or drops a service.
+const SERVICES: Record<string, Services> = {
+  AlisoViejo: { email: true, sms: false, social: true },
+  Barrhaven: { email: true, sms: false, social: true },
+  BramptonWest: { email: false, sms: false, social: true },
+  Brookfield: { email: true, sms: false, social: true },
+  Broomfield: { email: true, sms: true, social: true },
+  Burke: { email: false, sms: false, social: true },
+  Cerritos: { email: true, sms: true, social: false },
+  Clairemont: { email: false, sms: false, social: true },
+  Covington: { email: true, sms: true, social: true },
+  Draper: { email: true, sms: true, social: true },
+  ElSegundo: { email: false, sms: false, social: true },
+  Evans: { email: false, sms: false, social: true },
+  FranklinWI: { email: true, sms: true, social: false },
+  Fullerton: { email: true, sms: true, social: false },
+  Glendale: { email: true, sms: true, social: true },
+  HaciendaHeights: { email: true, sms: true, social: false },
+  Halifax: { email: false, sms: false, social: true },
+  Holladay: { email: true, sms: true, social: true },
+  LaderaRanch: { email: true, sms: false, social: true },
+  MapleRidge: { email: true, sms: true, social: true },
+  Medfield: { email: true, sms: true, social: false },
+  MiraMesa: { email: true, sms: true, social: true },
+  Newcastle: { email: true, sms: true, social: true },
+  NewportBeach: { email: true, sms: true, social: true },
+  Orange: { email: true, sms: true, social: false },
+  Oviedo: { email: false, sms: false, social: true },
+  PalmHarbor: { email: false, sms: false, social: false },
+  PalosVerdes: { email: true, sms: true, social: true },
+  PortCredit: { email: false, sms: false, social: true },
+  Reno: { email: false, sms: false, social: true },
+  RichmondHill: { email: true, sms: false, social: true },
+  Riverstone: { email: true, sms: false, social: true },
+  TegaCay: { email: true, sms: true, social: true },
+  Tucson: { email: false, sms: true, social: true },
+  WalthamNewton: { email: true, sms: true, social: true },
+  WaterfordLakes: { email: false, sms: false, social: true },
+  Westshore: { email: true, sms: false, social: true },
+  Woodbury: { email: false, sms: false, social: false },
+  YorbaLinda: { email: true, sms: true, social: false },
+};
+for (const l of LIST) l.services = SERVICES[l.id] || { email: true, sms: true, social: true };
 
 export const CN_LOCATIONS: Record<string, CnLocation> = Object.fromEntries(LIST.map((l) => [l.id, l]));
 
