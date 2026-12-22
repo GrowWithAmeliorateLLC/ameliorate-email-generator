@@ -46,6 +46,10 @@
   .pill { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; background:var(--ice); color:var(--teal); }
   .checks label { display:inline-flex; align-items:center; gap:6px; margin-right:16px; font-size:14px; font-weight:600; }
   table.due td { padding:4px 8px 4px 0; font-size:13px; }
+  .weektog { display:flex; gap:10px; align-items:flex-start; background:var(--ice); border-radius:10px; padding:10px 12px; margin:12px 0 4px; font-weight:400; font-size:13px; cursor:pointer; }
+  .weektog input { margin-top:3px; }
+  .wev { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:8px 0; }
+  .wev img { max-width:160px; margin-top:6px; border-radius:6px; }
 </style>
 </head>
 <body>
@@ -96,6 +100,7 @@
     <section class="card">
       <h2><span class="step">2</span>Pick the event(s)</h2>
       <div class="muted">Mark each session <b>Promote</b> (the main event) or <b>Also mention</b> (a smaller callout). Leave the rest on Skip.</div>
+      <label class="weektog"><input type="checkbox" id="weekMode"> <span><b>Week calendar</b> (several camps or events together, e.g. a school break or a week of summer camp). One email and one SMS cover everything: a calendar of the week, then one card per camp with its own image and sign-up link. Each Promote camp also gets its own SOCIAL task if the center has social. Mark the camps <b>Promote</b>, and add-ons like extended care <b>Also mention</b> (they show on the calendar only).</span></label>
       <div id="events"><div class="muted" style="margin-top:8px">Choose a center to load its upcoming events.</div></div>
     </section>
 
@@ -104,9 +109,21 @@
       <h2><span class="step">3</span>Details from MyStudio</h2>
       <div class="muted">Times and prices load from MyStudio and the description comes from the ClickUp card. Check them, change anything that's off.</div>
       <div id="sessions"></div>
-      <label>Image URL (from the codeninjas-social-content bucket)</label>
-      <input type="text" id="img" placeholder="https://storage.googleapis.com/codeninjas-social-content/...">
-      <img id="imgPrev" class="hide" style="max-width:220px;margin-top:8px;border-radius:8px">
+      <div id="singleImg">
+        <label>Image URL (from the codeninjas-social-content bucket)</label>
+        <input type="text" id="img" placeholder="https://storage.googleapis.com/codeninjas-social-content/...">
+        <img id="imgPrev" class="hide" style="max-width:220px;margin-top:8px;border-radius:8px">
+      </div>
+      <div id="weekBox" class="hide">
+        <label>Images per camp (from the codeninjas-social-content bucket). The first one goes on the camp's card and its SOCIAL task. A camp that's listed on more than one date gets a card (and SOCIAL task) per date, each linking to that date's sign-up; extra images rotate across those cards.</label>
+        <div id="weekImgs"></div>
+        <label>Main button and text message link (the page that lists all the camps)</label>
+        <input type="text" id="ctaLink">
+        <div class="row">
+          <div><label>Weekdays with nothing scheduled: title (optional)</label><input type="text" id="gapTitle" placeholder="Happy New Year!"></div>
+          <div><label>…and the line under it</label><input type="text" id="gapText" value="No camps"></div>
+        </div>
+      </div>
       <label>Anything else to include? (optional)</label>
       <input type="text" id="notes" placeholder='e.g. "no price in the SMS"'>
       <div style="margin-top:14px"><button id="gen">Generate</button> <span id="genStatus" class="muted"></span></div>
@@ -151,7 +168,7 @@
               <div style="flex:0"><button class="ghost" id="copyHtml">Copy HTML</button></div>
             </div>
           </div>
-          <div><iframe id="preview" title="Email preview"></iframe></div>
+          <div><div class="flag hide" id="imgRepeat"></div><iframe id="preview" title="Email preview"></iframe></div>
         </div>
       </div>
 
@@ -167,6 +184,7 @@
       <div class="card" id="socialCard">
         <h2><span class="step">6</span>Social caption</h2>
         <textarea id="caption" style="min-height:160px"></textarea>
+        <div id="weekSocials" class="hide"></div>
       </div>
 
       <div class="card">
@@ -178,6 +196,7 @@
           <tr id="dueSmsRow"><td><b>SMS</b> due</td><td><input type="date" id="dueSms"></td><td class="muted">3 days before</td></tr>
           <tr id="dueSocialRow"><td><b>SOCIAL</b> due</td><td><input type="date" id="dueSocial"></td><td class="muted">10 days before</td></tr>
         </table>
+        <table class="due hide" id="weekSocialDue"></table>
         <div id="dueNote" class="muted"></div>
         <div style="margin-top:14px"><button id="push">Push to ClickUp</button> <span id="pushStatus" class="muted"></span></div>
         <div id="pushOut"></div>
@@ -256,11 +275,14 @@ function computeDue(ev) {
 }
 
 // ---------- events ----------
-function agesFromName(n) { const m = /\(([^)]*\d[^)]*)\)/.exec(n || ""); return m ? m[1] : ""; }
+function agesFromName(n) {
+  const a = /\bages?\s*(\d+\s*(?:[-–]\s*\d+|\+))/i.exec(n || "") || /\((\d+\s*(?:[-–]\s*\d+|\+)[^)]*)\)/.exec(n || "");
+  return a ? a[1].trim() : "";
+}
 function cleanName(n) { return (n || "").replace(/^\([^)]*\)\s*/, "").replace(/\s+copy$/i, "").trim(); }
 
 $("loc").onchange = async () => {
-  const id = $("loc").value; SEL = { promote: [], also: [] }; show($("detailsCard"), false); show($("results"), false);
+  const id = $("loc").value; SEL = { promote: [], also: [] }; WIMG = {}; $("ctaLink").value = LOCS[id] ? `${LOCS[id].page}/camps` : ""; show($("detailsCard"), false); show($("results"), false);
   // Same idea as the KC app: each center's services come from the app's center list. Boxes it doesn't
   // have are unchecked and locked; boxes it has start checked and can be unchecked for one campaign.
   const sv = (LOCS[id] && LOCS[id].services) || null;
@@ -325,12 +347,129 @@ function sessionRow(e, kind, idx) {
 }
 function renderSessions() {
   $("sessions").innerHTML = SEL.promote.map((e, i) => sessionRow(e, "promote", i)).join("") + SEL.also.map((e, i) => sessionRow(e, "also", i)).join("");
+  renderWeekImgs();
 }
 function readSession(e, kind, idx) {
   const key = `${kind}${idx}`, v = (f) => ($(`${key}_${f}`)?.value || "").trim();
   const d = evDate(e.due);
-  return { name: cleanName(e.name), date: `${usShort(d)}/${d.getFullYear()}`, start: v("start"), end: v("end"), ages: v("ages"), price: v("price"), content: e.content || "", link: e.link,
-    _order: d.getTime() + minutesOf(v("start")) * 60000 };
+  const week = weekOn(), days = campDays(e, d), last = days[days.length - 1];
+  const us = (x) => `${usShort(x)}/${x.getFullYear()}`;
+  return { name: week ? weekName(e.name) : cleanName(e.name), date: days.length > 1 ? `${us(d)} through ${us(last)} (one sign-up covers all ${days.length} days)` : us(d), start: v("start"), end: v("end"), ages: v("ages"), price: v("price"), content: e.content || "", link: e.link,
+    id: e.id, _day: d.getTime(), _days: days.map(x => x.getTime()), _order: d.getTime() + minutesOf(v("start")) * 60000 };
+}
+
+// ---------- week calendar mode (same idea as the KC app) ----------
+// One email + SMS for a whole week of camps. Promote sessions are each their own card (one
+// image, one link, one SOCIAL task); Also-mention sessions (extended care etc.) only show on the calendar.
+const weekOn = () => $("weekMode").checked;
+let WIMG = {};   // camp name -> [image URLs] (kept while Randi changes picks)
+let WEEK = [];   // [{ name, idx: [SESS indexes], first: session }] — built at Generate
+let WEEK_REPEATS = [];
+// CN centers put the date in the card name in many styles ("… | Monday, December 21", "Dec 23rd - …",
+// "… (12/23/2026)", "… (Day 1 - 21 Dec 2026)", "… December 28-30"). The calendar already shows the date, so drop it.
+const MON = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
+const DAYN = "(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?";
+const ORD = "\\d{1,2}(?!\\d)(?:st|nd|rd|th)?";
+const DATEX = `(?:${DAYN},?\\s+)?${MON}\\s+${ORD}(?:\\s*[-–]\\s*(?:${MON}\\s+)?${ORD})?(?:,?\\s+20\\d\\d)?`;
+function weekName(n) {
+  const base = cleanName(n);
+  const tidy = (x) => x.replace(/(?:\s*[-,&]\s*){2,}/g, " ").replace(/\s{2,}/g, " ").replace(/^[\s|~:,\-–]+|[\s|~:,\-–]+$/g, "").trim();
+  const AGES = /\s*[|,]?\s*\(?ages?\s*\d+\s*(?:[-–]\s*\d+|\+)?\)?/gi;
+  let t = base
+    .replace(/\s*\((?=[^)]*(?:\d{1,2}\/\d{1,2}\/\d{2,4}|\bday\s*\d|20\d\d))[^)]*\)/gi, "")
+    .replace(new RegExp(`\\s*\\((?:${DAYN})\\)`, "gi"), "")
+    .replace(/\s*\(\d+\+\)/g, "").replace(/\s*[-–]?\s*\bday\s*\d+\b/gi, "")
+    .replace(new RegExp(`\\*{0,2}\\b${DATEX}\\*{0,2}`, "gi"), "")
+;
+  // "Day Camp | Ages 5-7" and "Day Camp | Ages 8+" are different camps: keep the ages when little else is left.
+  const short = tidy(t.replace(AGES, ""));
+  t = short.length > 12 ? short : tidy(t.replace(/\s*\|\s*/g, " "));
+  return t.length >= 4 ? t : base;
+}
+// Many CN camps are one MyStudio sign-up for several days in a row (Mon–Fri). Clubs that meet weekly span
+// more than 5 days, so those only show on their first date.
+function campDays(e, first) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((e.ms && e.ms.endDate) || "");
+  if (!m) return [first];
+  const last = new Date(+m[1], +m[2] - 1, +m[3]), n = Math.round((last - first) / 86400e3);
+  if (n < 1 || n > 4) return [first];
+  return Array.from({ length: n + 1 }, (_, i) => addDays(first, i));
+}
+const campKey = (e) => weekName(e.name).toLowerCase();
+function weekCampNames() {
+  const seen = new Map();
+  [...SEL.promote].sort((a, b) => a.due - b.due).forEach(e => { if (!seen.has(campKey(e))) seen.set(campKey(e), weekName(e.name)); });
+  return [...seen.values()];
+}
+const isImg = (u) => /^https:\/\/storage\.googleapis\.com\//.test(u || "");
+const campImgs = (name) => (WIMG[String(name).toLowerCase()] || []).map(u => u.trim()).filter(isImg);
+function renderWeekImgs() {
+  const on = weekOn();
+  show($("singleImg"), !on); show($("weekBox"), on);
+  if (!on) return;
+  const names = weekCampNames();
+  if (!names.length) { $("weekImgs").innerHTML = `<div class="muted">Mark at least one camp Promote.</div>`; return; }
+  $("weekImgs").innerHTML = names.map((n, i) => {
+    const k = n.toLowerCase(), list = WIMG[k] && WIMG[k].length ? WIMG[k] : [""];
+    return `<div class="wev"><b>${esc(n)}</b>
+      ${list.map((u, j) => `<div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+        <input type="text" class="wimgin" data-i="${i}" data-j="${j}" placeholder="https://storage.googleapis.com/codeninjas-social-content/..." value="${esc(u)}">
+        ${j ? `<button type="button" class="ghost wdel" style="padding:4px 10px" data-i="${i}" data-j="${j}" title="Remove">✕</button>` : ""}</div>
+        ${isImg(u) ? `<img src="${esc(u)}">` : ""}`).join("")}
+      <div style="margin-top:6px"><button type="button" class="ghost wadd" style="padding:4px 10px;font-size:12px" data-i="${i}">+ Add another image</button>
+        <span class="muted">Optional, for a camp listed on more than one date.</span></div>
+      <div class="flag hide" id="wdup${i}"></div></div>`;
+  }).join("");
+  const key = (i) => names[+i].toLowerCase();
+  document.querySelectorAll(".wimgin").forEach(inp => {
+    inp.oninput = () => { const k = key(inp.dataset.i); WIMG[k] = WIMG[k] && WIMG[k].length ? WIMG[k] : [""]; WIMG[k][+inp.dataset.j] = inp.value.trim(); checkWeekDupes(names); };
+    inp.onchange = renderWeekImgs;
+  });
+  document.querySelectorAll(".wadd").forEach(b => b.onclick = () => { const k = key(b.dataset.i); WIMG[k] = [...(WIMG[k] || [""]), ""]; renderWeekImgs(); });
+  document.querySelectorAll(".wdel").forEach(b => b.onclick = () => { const k = key(b.dataset.i); WIMG[k].splice(+b.dataset.j, 1); renderWeekImgs(); });
+  checkWeekDupes(names);
+  if (COPY && COPY._week && COPY.email && !$("emailCard").classList.contains("hide")) refreshPreview();
+}
+function checkWeekDupes(names) {
+  names.forEach((n, i) => {
+    const mine = campImgs(n)[0];
+    const others = names.filter((m, j) => j !== i && mine && campImgs(m)[0] === mine);
+    const box = $(`wdup${i}`); if (!box) return;
+    box.textContent = others.length ? `⚠️ Same main image as ${others.join(", ")}. Swap one so the cards don't repeat.` : "";
+    show(box, others.length > 0);
+  });
+}
+$("weekMode").onchange = () => { show($("results"), false); COPY = null; renderSessions(); };
+
+const shortT = (t) => String(t || "").replace(/:00\b/, "").replace(/\s*[ap]\.?m\.?/i, "").trim();
+// "9:00 AM"–"3:00 PM" runs past lunch, so it's a full day, not a morning.
+function slotLabel(start, end) {
+  const a = minutesOf(start), b = minutesOf(end);
+  const tag = a >= 17 * 60 ? "EVE" : a >= 12 * 60 ? "PM" : (end && b > 13 * 60 ? "DAY" : "AM");
+  return { tag, span: end ? `${shortT(start)}&ndash;${shortT(end)}` : esc(shortT(start)) };
+}
+// One grid per calendar week. Columns = the first to last day with a session that week (weekends only if something runs then).
+function weekGrids() {
+  const all = [...SESS, ...ALSO], runs = (s, t) => s._days.includes(t);
+  const every = all.flatMap(s => s._days), first = Math.min(...every), last = Math.max(...every);
+  const weeks = new Map();
+  for (let d = new Date(first); d.getTime() <= last; d = addDays(d, 1)) {
+    const has = all.some(s => runs(s, d.getTime()));
+    if (!has && (d.getDay() === 0 || d.getDay() === 6)) continue;
+    const k = addDays(d, -((d.getDay() + 6) % 7)).getTime();
+    if (!weeks.has(k)) weeks.set(k, []);
+    weeks.get(k).push({ d, has });
+  }
+  return [...weeks.values()].filter(days => days.some(x => x.has)).map(all5 => {
+    // Drop empty days at either end of a week: an unpicked day may still have a camp, so only gaps get the "No camps" cell.
+    const a = all5.findIndex(x => x.has), z = all5.length - [...all5].reverse().findIndex(x => x.has), days = all5.slice(a, z);
+    const here = all.filter(s => days.some(x => runs(s, x.d.getTime())));
+    const slots = [...new Map(here.map(s => [`${s.start}|${s.end}`, s])).values()]
+      .sort((a, b) => minutesOf(a.start) - minutesOf(b.start) || minutesOf(a.end) - minutesOf(b.end))
+      .map(s => ({ key: `${s.start}|${s.end}`, ...slotLabel(s.start, s.end) }));
+    const cell = (d, k) => [...new Set(here.filter(s => runs(s, d.getTime()) && `${s.start}|${s.end}` === k).map(s => s.name))];
+    return { days, slots, cell };
+  });
 }
 // "8:30 AM" -> 510. Unparseable times sort last within the day.
 function minutesOf(t) {
@@ -355,13 +494,35 @@ $("gen").onclick = async () => {
   const missing = [...SESS, ...ALSO].filter(s => !s.start || !s.price).map(s => s.name);
   if (missing.length) { $("genErr").textContent = `Add the start time and price for: ${missing.join(", ")}`; show($("genErr")); return; }
   const img = $("img").value.trim();
-  if (services.email || services.social) { if (!/^https:\/\/storage\.googleapis\.com\//.test(img)) { $("genErr").textContent = "Add the image URL (storage.googleapis.com)."; show($("genErr")); return; } }
-  $("gen").disabled = true; $("genStatus").textContent = "Writing… (about 20–25 seconds)";
+  const week = weekOn();
+  WEEK = [];
+  if (week) {
+    // One card per MyStudio sign-up, so every camp, date and age group keeps its own link.
+    WEEK = SESS.map((s, i) => ({ name: s.name, idx: [i], first: s }));
+    WEEK.forEach(w => Object.defineProperty(w, "imageUrl", { get: () => campImgs(w.name)[0] || "" }));
+    const bad = (t) => { $("genErr").textContent = t; show($("genErr")); };
+    if (WEEK.length > 12) return bad(`That's ${WEEK.length} camp cards. Keep it to 12 or fewer per email, so split this into two campaigns.`);
+    if (!/^https:\/\//.test($("ctaLink").value.trim())) return bad("Add the main button link.");
+    const noImg = [...new Set(WEEK.filter(w => !w.imageUrl).map(w => w.name))];
+    if ((services.email || services.social) && noImg.length) return bad(`Add the image URL (storage.googleapis.com) for: ${noImg.join(", ")}`);
+  } else if (services.email || services.social) { if (!isImg(img)) { $("genErr").textContent = "Add the image URL (storage.googleapis.com)."; show($("genErr")); return; } }
+  $("gen").disabled = true; $("genStatus").textContent = week ? "Writing the week… (about 30–45 seconds)" : "Writing… (about 20–25 seconds)";
   try {
-    const j = await api("/api/cn/generate", { method: "POST", body: JSON.stringify({
-      loc: $("loc").value, services, sessions: SESS, also: ALSO, imageUrl: img, notes: $("notes").value.trim(),
-    }) });
-    COPY = j.copy; COPY._services = services;
+    const req = async (svc, extra = "") => (await api("/api/cn/generate", { method: "POST", body: JSON.stringify({
+      loc: $("loc").value, services: svc, sessions: SESS, also: ALSO, imageUrl: week ? "" : img,
+      notes: [$("notes").value.trim(), extra].filter(Boolean).join(" "),
+      weekMode: week, weekEvents: WEEK.map(w => ({ name: w.name, sessionIndexes: w.idx, imageUrl: w.imageUrl })),
+    }) })).copy;
+    let copy;
+    if (week && services.social && (services.email || services.sms)) {
+      // A whole week is too much writing for one call (the function stops at 26 seconds), so
+      // email + SMS go first, then the per-camp captions reuse the same angle.
+      const a = await req({ ...services, social: false });
+      $("genStatus").textContent = "Writing the social captions…";
+      const b = await req({ email: false, sms: false, social: true }, `Use this angle for every caption: ${a.angle || ""}.`);
+      copy = { ...a, social: b.social, flags: [...(a.flags || []), ...(b.flags || [])].slice(0, 4) };
+    } else copy = await req(services);
+    COPY = copy; COPY._services = services; COPY._week = week;
     renderResults();
     $("genStatus").textContent = "";
   } catch (e) {
@@ -382,11 +543,12 @@ function buildEmailRaw() {
   const F = "'Barlow',Arial,Helvetica,sans-serif", FD = "'Barlow Condensed','Arial Narrow',Arial,sans-serif";
   const subject = $("subjectEdit") ? $("subjectEdit").value : em.subjects[state.subjectIdx];
   const b = em.band || {};
-  const cards = (em.cards || []).filter(c => SESS[c.sessionIndex]);
-  const also = (em.also || []).filter(a => ALSO[a.alsoIndex]);
+  const week = !!COPY._week;
+  const cards = week ? [] : (em.cards || []).filter(c => SESS[c.sessionIndex]);
+  const also = week ? [] : (em.also || []).filter(a => ALSO[a.alsoIndex]);
   const learn = (em.learn || []).map(s => String(s || "").trim()).filter(Boolean);
   const urg = $("urgency").value.trim();
-  const ctaLink = SESS[0].link;
+  const ctaLink = week ? smsLink() : SESS[0].link;
   const ctaText = $("ctaText").value;
   const img = $("img").value.trim();
   const badge = (em.badge || "").trim();
@@ -397,7 +559,8 @@ function buildEmailRaw() {
             <div class="bandval" style="font-family:${FD}; font-size:22px; font-weight:800; color:#FFFFFF; line-height:1.2;">${esc(val)}</div>
             <div class="bandsub" style="font-size:13px; color:#c9d3dc;">${esc(sub)}</div>
           </td>`;
-  const learnHtml = learn.length ? `
+  const weekHtml = week ? weekBlocks(em, F, FD) : "";
+  const learnHtml = !week && learn.length ? `
   <tr>
     <td class="px" style="padding:22px 36px 0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#dbeeff; border-radius:8px;">
@@ -442,6 +605,21 @@ function buildEmailRaw() {
       </table>
     </td>
   </tr>`).join("");
+  const heroHtml = week ? "" : `  <tr>
+    <td style="padding:0; font-size:0; line-height:0;">
+      <img src="${esc(img)}" width="600" alt="${esc(em.imageAlt || "Kids building at Code Ninjas")}" style="display:block; width:100%; max-width:100%; height:auto; border:0;">
+    </td>
+  </tr>
+
+  <tr>
+    <td style="background:#1a1a2e;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>${(() => { const cells = [["WHEN", b.date, b.time]]; if (String(b.ages || "").trim() && SESS.some(s => String(s.ages || "").trim())) cells.push(["AGES", b.ages, b.agesSub]); cells.push(["PRICE", b.price, b.priceSub]); const w = cells.length === 3 ? ["34%", "33%", "33%"] : ["50%", "50%"]; return cells.map((c, i) => band(c[0], c[1], c[2], w[i])).join(""); })()}
+        </tr>
+      </table>
+    </td>
+  </tr>
+`;
   const dot = `&nbsp;&middot;&nbsp;`;
   const contact = [L.phone ? `<a href="tel:${esc(L.phone.replace(/[^\d+]/g, ""))}" style="color:#9fc9e3; text-decoration:none;"><span style="color:#9fc9e3;">${esc(L.phone)}</span></a>` : "",
                    L.email ? `<a href="mailto:${esc(L.email)}" style="color:#9fc9e3; text-decoration:none;"><span style="color:#9fc9e3;">${esc(L.email)}</span></a>` : ""].filter(Boolean).join(dot);
@@ -468,6 +646,9 @@ function buildEmailRaw() {
     .bandval   { font-size:16px !important; }
     .bandsub   { font-size:11px !important; }
     .h1 { font-size:30px !important; }
+    .calcell { padding:8px 1px !important; font-size:9px !important; }
+    .card    { display:block !important; width:100% !important; padding:0 0 22px 0 !important; }
+    .cardimg { width:100% !important; }
   }
 </style>
 </head>
@@ -498,21 +679,7 @@ ${esc($("preheader").value)}
     </td>
   </tr>
 
-  <tr>
-    <td style="padding:0; font-size:0; line-height:0;">
-      <img src="${esc(img)}" width="600" alt="${esc(em.imageAlt || "Kids building at Code Ninjas")}" style="display:block; width:100%; max-width:100%; height:auto; border:0;">
-    </td>
-  </tr>
-
-  <tr>
-    <td style="background:#1a1a2e;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-        <tr>${(() => { const cells = [["WHEN", b.date, b.time]]; if (String(b.ages || "").trim() && SESS.some(s => String(s.ages || "").trim())) cells.push(["AGES", b.ages, b.agesSub]); cells.push(["PRICE", b.price, b.priceSub]); const w = cells.length === 3 ? ["34%", "33%", "33%"] : ["50%", "50%"]; return cells.map((c, i) => band(c[0], c[1], c[2], w[i])).join(""); })()}
-        </tr>
-      </table>
-    </td>
-  </tr>
-
+${heroHtml}
   <tr>
     <td class="px" style="padding:30px 36px 0; font-family:${F};">
       ${badge ? `<span style="display:inline-block; background:#338fbf; color:#FFFFFF; font-size:11px; font-weight:700; letter-spacing:2px; text-transform:uppercase; padding:5px 12px; border-radius:4px;">${esc(badge)}</span>` : ""}
@@ -520,7 +687,7 @@ ${esc($("preheader").value)}
       ${$("intro2").value.trim() ? `<p style="margin:12px 0 0; font-size:16px; line-height:1.6; color:#1a1a2e;">${esc($("intro2").value)}</p>` : ""}
     </td>
   </tr>
-${learnHtml}${cardHtml}${urgHtml}
+${weekHtml}${learnHtml}${cardHtml}${urgHtml}
   <tr>
     <td align="center" class="px" style="padding:28px 36px 6px; font-family:${F};">
       ${ctaLead ? `<p style="margin:0 0 14px; font-size:16px; font-weight:600; line-height:1.5; color:#1a1a2e;">${esc(ctaLead)}</p>` : ""}
@@ -557,6 +724,90 @@ ${alsoHtml}
 }
 
 
+// The week calendar (one table per calendar week), then a card per camp, then the logistics notes.
+// Mailchimp gets two cards per row that stack on phones. The safe version has no media queries to stack with,
+// so there each camp is one full-width row: picture left, words right.
+function weekBlocks(em, F, FD) {
+  const full = $("platform").value === "mc";
+  const rows = (em.cards || []).map(c => ({ c, w: WEEK[c.eventIndex] })).filter(x => x.w);
+  // Each card takes its camp's next unused image; the same camp on two dates may share one.
+  const used = new Set(), repeats = new Set();
+  rows.forEach(x => {
+    const list = campImgs(x.w.name), same = rows.filter(y => y.w.name === x.w.name);
+    x.img = list.find(u => !used.has(u)) || list[same.indexOf(x) % Math.max(list.length, 1)] || "";
+    if (used.has(x.img) && same.length < 2) repeats.add(x.w.name);
+    used.add(x.img);
+  });
+  WEEK_REPEATS = [...repeats];
+  // Claude's cleaned-up card name also goes on the calendar, so the two always match.
+  const nice = {}; rows.forEach(x => { nice[x.w.name] = nice[x.w.name] || x.c.name || x.w.name; });
+  const gapTitle = $("gapTitle").value.trim(), gapText = $("gapText").value.trim();
+  const fills = ["#dbeeff", "#e8f5e9", "#fff3e0", "#f1eefc"];
+  const grids = weekGrids().map((g, gi) => {
+    const w = Math.floor(84 / g.days.length);
+    const head = `<td width="16%" style="background:#1a1a2e; font-size:11px;">&nbsp;</td>` + g.days.map(({ d, has }) =>
+      `<td width="${w}%" align="center" style="background:${has ? "#000000" : "#338fbf"}; color:#FFFFFF; font-family:${F}; font-size:11px; font-weight:700; padding:8px 2px; border-left:2px solid #FFFFFF;">${DOW[d.getDay()].toUpperCase()}<br><span style="font-size:15px; font-weight:800; color:#adef32;">${d.getMonth() + 1}/${d.getDate()}</span></td>`).join("");
+    const body = g.slots.map((sl, r) => `<tr><td align="center" style="background:#1a1a2e; color:#FFFFFF; font-family:${F}; font-size:10px; font-weight:700; padding:8px 2px; border-top:2px solid #FFFFFF;">${sl.tag}<br>${sl.span}</td>` + g.days.map(({ d, has }) => {
+      if (!has) return r > 0 ? "" : `<td class="calcell" rowspan="${g.slots.length}" align="center" valign="middle" style="background:#eef3f7; font-family:${F}; font-size:11px; line-height:1.35; color:#1a1a2e; padding:10px 4px; border-left:2px solid #FFFFFF; border-top:2px solid #FFFFFF;">${gapTitle ? `<strong>${esc(gapTitle)}</strong><br>` : ""}${esc(gapText)}</td>`;
+      const names = g.cell(d, sl.key).map(n => nice[n] || n);
+      return `<td class="calcell" align="center" valign="middle" style="background:${names.length ? fills[r % fills.length] : "#FFFFFF"}; font-family:${F}; font-size:11px; font-weight:700; line-height:1.35; color:#1a1a2e; word-break:break-word; padding:10px 4px; border-left:2px solid #FFFFFF; border-top:2px solid #FFFFFF;">${names.map(esc).join(`<br><span style="color:#338fbf;">&middot;</span><br>`) || "&nbsp;"}</td>`;
+    }).join("") + `</tr>`).join("\n");
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;${gi ? " margin-top:14px;" : ""}">
+        <tr>${head}</tr>
+${body}
+      </table>`;
+  }).join("\n      ");
+  const words = ({ c, w }) => `<div style="font-family:${FD}; font-size:20px; font-weight:800; line-height:1.2; color:#1a1a2e;">${esc(c.name || w.name)}</div>
+            <div style="font-size:13px; font-weight:700; line-height:1.4; color:#1b5e20; margin:4px 0 6px;">${esc(c.when)}</div>
+            <div style="font-size:14px; line-height:1.5; color:#1a1a2e; margin:0 0 6px;">${esc(c.description)}</div>
+            <div style="font-size:14px; font-weight:700; color:#1a1a2e; margin:0 0 6px;">${esc(c.price)}</div>
+            <a href="${esc(w.first.link)}" target="_blank" rel="noopener noreferrer" style="font-size:14px; font-weight:700; color:#338fbf;">${esc(c.linkText || "Sign up")} &#8594;</a>`;
+  const pic = ({ c, w, img }, px) => img ? `<a href="${esc(w.first.link)}" target="_blank" rel="noopener noreferrer"><img class="cardimg" src="${esc(img)}" width="${px}" alt="${esc(c.name || w.name)}" style="display:block; width:100%; max-width:${full ? "100%" : px + "px"}; height:auto; border:0;"></a>` : "";
+  let cardRows = "";
+  if (full) {
+    const td = (x, left) => `<td class="card" width="50%" valign="top" style="padding:0 ${left ? "10px" : "0"} 26px ${left ? "0" : "10px"}; font-family:${F};">
+            ${pic(x, 254)}
+            <div style="height:12px; line-height:12px; font-size:0;">&nbsp;</div>
+            ${words(x)}
+          </td>`;
+    for (let i = 0; i < rows.length; i += 2) cardRows += `<tr>${td(rows[i], true)}${rows[i + 1] ? td(rows[i + 1], false) : `<td class="card" width="50%"></td>`}</tr>`;
+  } else {
+    cardRows = rows.map(x => `<tr>
+          <td width="38%" valign="top" style="padding:0 14px 26px 0;">${pic(x, 187)}</td>
+          <td width="62%" valign="top" style="padding:0 0 26px; font-family:${F};">
+            ${words(x)}
+          </td>
+        </tr>`).join("\n");
+  }
+  const notes = (em.notes || []).filter(n => n && (n.label || n.text));
+  return `
+  <tr>
+    <td class="px" style="padding:26px 36px 0;">
+      ${grids}
+      <p style="margin:12px 0 0; font-family:${F}; font-size:13px; line-height:1.5; color:#1a1a2e; text-align:center;">Tap any one below to sign up.</p>
+    </td>
+  </tr>
+  <tr>
+    <td class="px" style="padding:26px 36px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+${cardRows}
+      </table>
+    </td>
+  </tr>${notes.length ? `
+  <tr>
+    <td class="px" style="padding:0 36px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#dbeeff; border-radius:8px;">
+        <tr>
+          <td style="padding:18px 22px; font-family:${F}; font-size:14px; line-height:1.6; color:#1a1a2e;">
+            <div style="font-family:${FD}; font-size:20px; font-weight:800; margin:0 0 8px;">Good to know</div>
+            ${notes.map(n => `<div style="margin:0 0 6px;"><strong>${esc(n.label)}</strong> ${esc(n.text)}</div>`).join("\n            ")}
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>` : ""}`;
+}
+
 // LineLeader bulk sends sometimes arrive as image-only, and Gmail on Windows has shown broken layouts.
 // LineLeader never found the cause, so this strips everything mail platforms commonly mangle:
 // no <style>/<link> (web fonts, media queries), no rounded corners or overflow tricks, only plain
@@ -586,7 +837,9 @@ function safeEmail(html) {
 
 // ---------- results ----------
 const optOut = "Reply STOP to opt out";
-function smsFull(t) { return `${t.trim()} ${SESS[0].link} ${optOut}`; }
+// Week mode texts point at the all-camps page (the main button link) instead of one day's MyStudio page.
+function smsLink() { return COPY && COPY._week ? ($("ctaLink").value.trim() || SESS[0].link) : SESS[0].link; }
+function smsFull(t) { return `${t.trim()} ${smsLink()} ${optOut}`; }
 function segInfo(s) { const n = s.length; const seg = n <= 160 ? 1 : Math.ceil(n / 153); return `${n} characters · ${seg} segment${seg > 1 ? "s" : ""}`; }
 
 function renderResults() {
@@ -612,7 +865,7 @@ function renderResults() {
     $("eyebrow").value = c.email.eyebrow || ""; $("subheadline").value = c.email.subheadline || "";
     $("ctaText").value = [...$("ctaText").options].some(o => o.value === c.email.ctaText) ? c.email.ctaText : "Sign Up Now";
     $("intro1").value = c.email.intro1 || ""; $("intro2").value = c.email.intro2 || ""; $("urgency").value = c.email.urgency || "";
-    ["subjectEdit", "preheader", "eyebrow", "headline", "subheadline", "intro1", "intro2", "urgency"].forEach(id => $(id).oninput = refreshPreview);
+    ["subjectEdit", "preheader", "eyebrow", "headline", "subheadline", "intro1", "intro2", "urgency", "gapTitle", "gapText"].forEach(id => $(id).oninput = refreshPreview);
     $("ctaText").onchange = refreshPreview;
     try { const saved = localStorage.getItem("cnPlatform:" + $("loc").value); if (saved) $("platform").value = saved; } catch {}
     $("platform").onchange = () => { try { localStorage.setItem("cnPlatform:" + $("loc").value, $("platform").value); } catch {} platformNote(); refreshPreview(); };
@@ -638,10 +891,25 @@ function renderResults() {
   // Social
   show($("socialCard"), !!(svc.social && c.social));
   show($("dueSocialRow"), !!(svc.social && c.social));
-  if (svc.social && c.social) $("caption").value = c.social.caption || "";
+  const soc = !!(svc.social && c.social), wsoc = soc && c._week ? (c.social.captions || []).filter(x => WEEK[x.eventIndex]) : [];
+  show($("caption"), !c._week); show($("weekSocials"), soc && !!c._week); show($("weekSocialDue"), soc && !!c._week);
+  if (c._week) show($("dueSocialRow"), false);
+  if (soc && !c._week) $("caption").value = c.social.caption || "";
+  if (soc && c._week) {
+    // One caption, image and SOCIAL task per camp, under that camp's own card.
+    $("weekSocials").innerHTML = wsoc.map((x, k) => { const w = WEEK[x.eventIndex]; return `<div class="wev">
+      <b>${esc(w.name)}</b> <span class="muted">· goes under its ${esc(usShort(new Date(w.first._day)))} card</span>
+      <textarea id="wcap${k}" style="min-height:140px">${esc(x.caption)}</textarea>
+      <img src="${esc(w.imageUrl)}"></div>`; }).join("");
+    $("weekSocialDue").innerHTML = wsoc.map((x, k) => { const w = WEEK[x.eventIndex], due = computeDue(new Date(w.first._day));
+      return `<tr><td><b>SOCIAL</b> · ${esc(w.name)}</td><td><input type="date" id="wdue${k}" value="${ymd(due.social)}"></td><td class="muted">${due.notes.some(n => n.startsWith("SOCIAL")) ? "default already passed, set to today" : "10 days before that camp"}</td></tr>`; }).join("");
+    COPY._wsoc = wsoc;
+  }
+  $("ctaLink").oninput = () => { if (!COPY || !COPY._week) return; if (COPY.email && svc.email) refreshPreview(); document.querySelectorAll("#smsOpts textarea, #lastCall").forEach(t => t.dispatchEvent(new Event("input"))); };
 
   // Parent card + due dates
-  const chosen = [...SEL.promote];
+  // Week mode: EMAIL + SMS default to the earliest camp's card.
+  const chosen = c._week ? [...SEL.promote].sort((a, b) => (a.due - b.due) || (minutesOf((a.ms || {}).start) - minutesOf((b.ms || {}).start))) : [...SEL.promote];
   const parents = [...new Set(chosen.map(e => e.parent).filter(p => p && PARENTS[p]))];
   const opts = [];
   parents.forEach(p => opts.push({ id: p, label: `${PARENTS[p].name} (group card)` }));
@@ -650,7 +918,7 @@ function renderResults() {
   const first = chosen.map(e => evDate(e.due)).sort((a, b) => a - b)[0];
   const due = computeDue(first);
   $("dueEmail").value = ymd(due.email); $("dueSms").value = ymd(due.sms); $("dueSocial").value = ymd(due.social);
-  $("dueNote").textContent = due.notes.join(" ");
+  $("dueNote").textContent = due.notes.filter(n => !(c._week && n.startsWith("SOCIAL"))).join(" ");
   $("pushOut").innerHTML = "";
   $("results").scrollIntoView({ behavior: "smooth" });
 }
@@ -659,7 +927,12 @@ function platformNote() {
   $("platformNote").textContent = p === "mc" ? "Full design (web fonts, rounded cards, mobile tweaks)."
     : "Safe version: plain inline styles, Arial, no style block, short lines. Built to survive LineLeader's bulk sends; still send yourself a test first.";
 }
-function refreshPreview() { $("preview").srcdoc = buildEmail(); }
+function refreshPreview() {
+  $("preview").srcdoc = buildEmail();
+  const w = COPY && COPY._week ? WEEK_REPEATS : [];
+  $("imgRepeat").textContent = w.length ? `⚠️ The same picture shows on more than one card for: ${w.join(", ")}. Change it in step 3 and the preview updates.` : "";
+  show($("imgRepeat"), w.length > 0);
+}
 
 $("copyHtml").onclick = async () => { await navigator.clipboard.writeText(buildEmail()); $("copyHtml").textContent = "Copied ✓"; setTimeout(() => $("copyHtml").textContent = "Copy HTML", 1500); };
 
@@ -668,12 +941,16 @@ $("push").onclick = async () => {
   const svc = COPY._services, body = { loc: $("loc").value, parentId: $("parent").value, dueDates: {} };
   if (svc.email && COPY.email) { body.email = { subject: $("subjectEdit").value.trim(), html: buildEmail() }; body.dueDates.email = $("dueEmail").value; }
   if (svc.sms && COPY.sms) { body.sms = { text: smsFull($(`sms${state.smsIdx}`).value) }; body.dueDates.sms = $("dueSms").value; }
-  if (svc.social && COPY.social) { body.social = { caption: $("caption").value.trim(), imageUrl: $("img").value.trim() }; body.dueDates.social = $("dueSocial").value; }
+  if (svc.social && COPY.social && COPY._week) {
+    body.socials = (COPY._wsoc || []).map((x, k) => { const w = WEEK[x.eventIndex];
+      return { parentId: w.first.id, caption: $(`wcap${k}`).value.trim(), imageUrl: w.imageUrl, due: $(`wdue${k}`).value }; });
+  } else if (svc.social && COPY.social) { body.social = { caption: $("caption").value.trim(), imageUrl: $("img").value.trim() }; body.dueDates.social = $("dueSocial").value; }
   $("push").disabled = true; $("pushStatus").textContent = "Pushing…"; $("pushOut").innerHTML = "";
   try {
     const j = await api("/api/cn/push", { method: "POST", body: JSON.stringify(body) });
-    $("pushOut").innerHTML = `<div class="${j.ok ? "ok" : "err"}">Under <a href="${j.parent.url}" target="_blank" rel="noopener">${esc(j.parent.name)}</a>:<br>` +
-      j.results.map(r => r.action === "failed" ? `✗ ${r.name}: ${esc(r.error)}` : `✓ <a href="${r.url}" target="_blank" rel="noopener">${r.name}</a> ${r.action}`).join("<br>") + `</div>`;
+    $("pushOut").innerHTML = `<div class="${j.ok ? "ok" : "err"}">` +
+      j.results.map(r => (r.action === "failed" ? `✗ ${r.name}: ${esc(r.error)}` : `✓ <a href="${r.url}" target="_blank" rel="noopener">${r.name}</a> ${r.action}`) +
+        (r.parentName ? ` <span class="muted">under <a href="${r.parentUrl}" target="_blank" rel="noopener">${esc(r.parentName)}</a></span>` : "")).join("<br>") + `</div>`;
   } catch (e) { $("pushOut").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
   finally { $("push").disabled = false; $("pushStatus").textContent = ""; }
 };

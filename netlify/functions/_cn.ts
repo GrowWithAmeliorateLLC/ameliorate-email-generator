@@ -142,7 +142,7 @@ async function msCall(host: string, company: string, eventId: string): Promise<a
 }
 
 // List the center's top-level events/groups, then fetch each group for its dated sessions.
-export async function mystudioEvents(host: string, company: string): Promise<Record<string, { start: string; end: string; price: string; date: string }>> {
+export async function mystudioEvents(host: string, company: string): Promise<Record<string, { start: string; end: string; price: string; date: string; endDate: string }>> {
   const top = await msCall(host, company, "");
   if (top?.status !== "Success" || !Array.isArray(top.msg)) throw new Error(`MyStudio said ${top?.status || "no data"}`);
   const ids = [...new Set(top.msg.map((e: any) => String(e.event_id || "")).filter(Boolean))].slice(0, 25) as string[];
@@ -152,7 +152,7 @@ export async function mystudioEvents(host: string, company: string): Promise<Rec
     if (!o || typeof o !== "object") return;
     if (Array.isArray(o)) { o.forEach(walk); return; }
     if (o.event_id && /^\d{4}-\d{2}-\d{2} /.test(o.event_begin_dt || "") && !String(o.event_begin_dt).startsWith("0000")) {
-      out[String(o.event_id)] = { start: clock(o.event_begin_dt), end: clock(o.event_end_dt), price: money(o.event_cost), date: String(o.event_begin_dt).slice(0, 10) };
+      out[String(o.event_id)] = { start: clock(o.event_begin_dt), end: clock(o.event_end_dt), price: money(o.event_cost), date: String(o.event_begin_dt).slice(0, 10), endDate: /^20/.test(o.event_end_dt || "") ? String(o.event_end_dt).slice(0, 10) : "" };
     }
     for (const k of Object.keys(o)) if (o[k] && typeof o[k] === "object") walk(o[k]);
   };

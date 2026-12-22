@@ -78,6 +78,31 @@ OUTPUT: return ONLY one JSON object, no markdown fences, exactly this shape (omi
  "sms":{"options":[{"label":"A","text":""},{"label":"B","text":""},{"label":"C","text":""}],"recommended":"A","lastCall":""},
  "social":{"caption":""}}`;
 
+// WEEK CALENDAR mode: several camps/events together, one email + one SMS covers all of them, and every
+// promoted camp gets its own social caption. The page draws the calendar itself; Claude only writes words.
+const WEEK_RULES = `
+WEEK CALENDAR MODE (this request) — overrides the EMAIL COPY, SMS and SOCIAL CAPTION sections above where they conflict.
+The input lists EVENTS (each a promoted camp or event, on one day or several days in a row) plus ALSO MENTION add-ons (e.g. extended care). The email shows a calendar the template builds from the dates, then one card per EVENT.
+- Pick ONE angle for the whole week.
+- email.eyebrow: center short name + what it is, e.g. "CERRITOS • WINTER BREAK CAMPS • DEC 28 – 30" (name the break only if the input or notes name it; otherwise "DAY CAMPS" or "THIS WEEK").
+- email.headline: max ~8 words, about the week as a whole, not one event. "Code Ninjas" in the headline or eyebrow.
+- email.subheadline: one short line. email.badge: "".
+- email.intro1 / intro2: 1–2 sentences each. intro1 names 3–4 vivid real projects or tools across the events. intro2 says how sign-up works (pick single days, or one sign-up covers the full run) — only claim what the sessions support.
+- The same camp can appear as two EVENTS on different dates. Each is its own card with its own date in "when"; don't merge them. Word their social captions differently.
+- email.cards: one per EVENT, in input order: {"eventIndex":N,"name":"","when":"","price":"","description":"","linkText":"Sign up"}. name = the camp's short name with dates, ages and "Day Camp" filler removed (max ~6 words; keep "JR"; two different camps must keep different names). when = days, time and ages, e.g. "Mon, Dec 28 · 8:30 AM – 3 PM · Ages 7–14", or "Mon–Fri, Jun 14–18 · 9 AM – 12 PM" for a multi-day camp; leave ages out if the input doesn't give them. price exactly as given: add "for all 5 days" when one sign-up covers several days, never "per day" for those. description = 1–2 sentences from that event's own description.
+- email.notes: 0–3 logistics lines {"label":"Pack a nut-free lunch.","text":"..."} taken ONLY from the descriptions (what to bring, drop-off and pick-up, extended care with its price). Every ALSO MENTION add-on must appear in a note. [] if the input gives nothing.
+- email.urgency: one short line if any description says spots are limited, else "".
+- Do NOT return email.learn, email.learnTitle, email.band, email.also or email.imageAlt.
+- SMS: the timing lead covers the dates ("No school 12/28-12/30:" only if the input says school is out, otherwise "Camp week 12/28-12/30:"). Each option names the center, ends its invitation sentence with ONE exclamation point, and gives ages if known. Make the options different angles (whole week / one standout camp / variety). Give a price only if it's true for every camp, or say "from $X". lastCall opens "Tomorrow morning:" (or afternoon) for the first day.
+- social: {"captions":[{"eventIndex":N,"caption":""}]} — one caption per EVENT following the SOCIAL CAPTION rules, each opening on that event's own activity. Do NOT return social.caption.
+OUTPUT SHAPE in this mode:
+{"angle":"","angleWhy":"","flags":[],
+ "email":{"subjects":["","",""],"recommended":0,"preheader":"","eyebrow":"","headline":"","subheadline":"","badge":"","intro1":"","intro2":"",
+  "cards":[{"eventIndex":0,"name":"","when":"","price":"","description":"","linkText":"Sign up"}],
+  "notes":[{"label":"","text":""}],"urgency":"","ctaLead":"","ctaText":"","ctaNote":""},
+ "sms":{"options":[{"label":"A","text":""},{"label":"B","text":""},{"label":"C","text":""}],"recommended":"A","lastCall":""},
+ "social":{"captions":[{"eventIndex":0,"caption":""}]}}`;
+
 function sessionBlock(s: Session, i: number) {
   return `[${i}] ${s.name}
   Date: ${s.date} · Time: ${s.start || "?"}–${s.end || "?"} · Ages: ${s.ages || "?"} · Price: ${s.price || "?"}
@@ -102,22 +127,56 @@ export default async (req: Request) => {
   if (!sessions.length) return json({ error: "Pick at least one session." }, 400);
   if (!svc.email && !svc.sms && !svc.social) return json({ error: "Pick at least one service." }, 400);
 
-  const imageUrl = /^https:\/\/storage\.googleapis\.com\//.test(b.imageUrl || "") ? b.imageUrl : "";
+  const okImg = (u: any) => typeof u === "string" && /^https:\/\/storage\.googleapis\.com\//.test(u);
+  const imageUrl = okImg(b.imageUrl) ? b.imageUrl : "";
+  const week = !!b.weekMode;
+  // Week mode: [{ name, sessionIndexes: number[], imageUrl }] — one entry per promoted camp per date.
+  const weekEvents: { name: string; sessionIndexes: number[]; imageUrl?: string }[] =
+    week && Array.isArray(b.weekEvents) ? b.weekEvents : [];
+  if (week && !weekEvents.length) return json({ error: "Week calendar mode needs at least one event to promote." }, 400);
+  if (weekEvents.length > 12) return json({ error: "Keep a week calendar to 12 camps or fewer." }, 400);
   const wanted = [svc.email && "email", svc.sms && "sms", svc.social && "social"].filter(Boolean).join(", ");
+  const eventsBlock = weekEvents.map((ev, i) => {
+    const ss = (ev.sessionIndexes || []).map((k) => sessions[k]).filter(Boolean);
+    const days = ss.map((s) => `${s.date} ${s.start || "?"}–${s.end || "?"} ${s.price || "?"}`).join("; ");
+    const same = weekEvents.findIndex((e) => e.imageUrl === ev.imageUrl);
+    return `EVENT [${i}] ${ev.name}
+  Sessions: ${days}
+  Ages: ${ss[0]?.ages || "?"}
+  Image: ${!okImg(ev.imageUrl) ? "(none)" : same < i ? `same as EVENT [${same}]` : `attached (labeled EVENT [${i}])`}
+  Description:
+  ${(ss[0]?.content || "(none)").replace(/\n/g, "\n  ")}`;
+  }).join("\n\n");
+
   const user = `CENTER: ${loc.name} (${loc.short}, ${loc.country === "CA" ? "Canada" : "USA"})
 Center rules: ${loc.notes || "(none beyond the general rules)"}
 SERVICES REQUESTED: ${wanted} — only return those keys (plus angle/angleWhy/flags).
+${week ? `MODE: WEEK CALENDAR (see WEEK CALENDAR MODE rules)
 
+EVENTS:
+${eventsBlock}` : `
 SESSIONS TO PROMOTE:
-${sessions.map(sessionBlock).join("\n\n")}
+${sessions.map(sessionBlock).join("\n\n")}`}
 
 ALSO MENTION:
 ${also.length ? also.map(sessionBlock).join("\n\n") : "(none)"}
 
-IMAGE: ${imageUrl ? "attached above. Look at it before writing." : "(none)"}
+${week ? "IMAGES: one per EVENT where attached above, each labeled. Look at them before writing." : `IMAGE: ${imageUrl ? "attached above. Look at it before writing." : "(none)"}`}
 ANYTHING ELSE TO INCLUDE: ${b.notes || "(nothing)"}`;
 
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
+  const content: any[] = [];
+  if (week) {
+    const sent = new Set<string>();
+    weekEvents.forEach((ev, i) => {
+      if (!okImg(ev.imageUrl) || sent.has(ev.imageUrl!)) return;
+      sent.add(ev.imageUrl!);
+      content.push({ type: "text", text: `EVENT [${i}] image (${ev.name}):` });
+      content.push({ type: "image", source: { type: "url", url: ev.imageUrl } });
+    });
+  } else if (imageUrl) content.push({ type: "image", source: { type: "url", url: imageUrl } });
+  content.push({ type: "text", text: user });
+
+  const ask = (blocks: any[]) => fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({
@@ -126,16 +185,16 @@ ANYTHING ELSE TO INCLUDE: ${b.notes || "(nothing)"}`;
       // This model thinks by default; with thinking on it used the whole budget and wrote no answer.
       // "between_tools" is this model's way of saying "don't think before responding".
       thinking: { type: "between_tools" },
-      system: RULES,
-      messages: [{
-        role: "user",
-        content: imageUrl
-          ? [{ type: "image", source: { type: "url", url: imageUrl } }, { type: "text", text: user }]
-          : user,
-      }],
+      system: week ? RULES + "\n" + WEEK_RULES : RULES,
+      messages: [{ role: "user", content: blocks }],
     }),
   });
-  const raw = await res.text();
+  let res = await ask(content), raw = await res.text();
+  // Bucket photos are often bigger than Claude accepts. Write from the descriptions instead of failing.
+  if (res.status === 400 && /image|size|download|url/i.test(raw) && content.length > 1) {
+    const words = `${user}\n\nNOTE: the photo(s) could not be opened, so nobody has looked at them. Don't describe a photo; keep any imageAlt generic.`;
+    res = await ask([{ type: "text", text: words }]); raw = await res.text();
+  }
   if (!res.ok) return json({ error: `Claude API ${res.status}: ${raw.slice(0, 400)}` }, 502);
 
   let text = "", meta: any = {};
