@@ -448,7 +448,7 @@ function slotLabel(start, end) {
   const tag = a >= 17 * 60 ? "EVE" : a >= 12 * 60 ? "PM" : (end && b > 13 * 60 ? "DAY" : "AM");
   return { tag, span: end ? `${shortT(start)}&ndash;${shortT(end)}` : esc(shortT(start)) };
 }
-// One grid per calendar week. Columns = Mon–Fri between the first and last session (weekends only if something runs then).
+// One grid per calendar week. Columns = the first to last day with a session that week (weekends only if something runs then).
 function weekGrids() {
   const all = [...SESS, ...ALSO], runs = (s, t) => s._days.includes(t);
   const every = all.flatMap(s => s._days), first = Math.min(...every), last = Math.max(...every);
@@ -460,7 +460,9 @@ function weekGrids() {
     if (!weeks.has(k)) weeks.set(k, []);
     weeks.get(k).push({ d, has });
   }
-  return [...weeks.values()].filter(days => days.some(x => x.has)).map(days => {
+  return [...weeks.values()].filter(days => days.some(x => x.has)).map(all5 => {
+    // Drop empty days at either end of a week: an unpicked day may still have a camp, so only gaps get the "No camps" cell.
+    const a = all5.findIndex(x => x.has), z = all5.length - [...all5].reverse().findIndex(x => x.has), days = all5.slice(a, z);
     const here = all.filter(s => days.some(x => runs(s, x.d.getTime())));
     const slots = [...new Map(here.map(s => [`${s.start}|${s.end}`, s])).values()]
       .sort((a, b) => minutesOf(a.start) - minutesOf(b.start) || minutesOf(a.end) - minutesOf(b.end))
@@ -644,7 +646,7 @@ function buildEmailRaw() {
     .bandval   { font-size:16px !important; }
     .bandsub   { font-size:11px !important; }
     .h1 { font-size:30px !important; }
-    .calcell { padding:8px 3px !important; font-size:10px !important; }
+    .calcell { padding:8px 1px !important; font-size:9px !important; }
     .card    { display:block !important; width:100% !important; padding:0 0 22px 0 !important; }
     .cardimg { width:100% !important; }
   }
