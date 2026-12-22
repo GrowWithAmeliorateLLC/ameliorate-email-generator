@@ -17,6 +17,8 @@ type Job = { kind: Kind; text?: string; content: string; due: string };
 // An existing subtask counts as this kind if it has the kind's task type or its name says so
 // ("EMAIL", "CRM EMAIL", "MC EMAILS", "LL SMS", "SOCIAL POST"). Same rule as /api/kc/push.
 function matches(s: any, kind: Kind) {
+  // "SMS REMINDER" is its own later send; never overwrite it with the main campaign.
+  if (/\bREMINDER\b/i.test(String(s?.name || ""))) return false;
   if (s?.custom_item_id != null && Number(s.custom_item_id) === TYPE_IDS[kind]) return true;
   return new RegExp(`\\b${kind}S?\\b`).test(String(s?.name || "").trim().toUpperCase());
 }
