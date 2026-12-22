@@ -275,7 +275,10 @@ function computeDue(ev) {
 }
 
 // ---------- events ----------
-function agesFromName(n) { const m = /\(([^)]*\d[^)]*)\)/.exec(n || ""); return m ? m[1] : ""; }
+function agesFromName(n) {
+  const a = /\bages?\s*(\d+\s*(?:[-–]\s*\d+|\+))/i.exec(n || "") || /\((\d+\s*(?:[-–]\s*\d+|\+)[^)]*)\)/.exec(n || "");
+  return a ? a[1].trim() : "";
+}
 function cleanName(n) { return (n || "").replace(/^\([^)]*\)\s*/, "").replace(/\s+copy$/i, "").trim(); }
 
 $("loc").onchange = async () => {
@@ -356,8 +359,8 @@ function readSession(e, kind, idx) {
 }
 
 // ---------- week calendar mode (same idea as the KC app) ----------
-// One email + SMS for a whole week of camps. Promote sessions are grouped by camp name + date (one card,
-// one image, one SOCIAL task each); Also-mention sessions (extended care etc.) only show on the calendar.
+// One email + SMS for a whole week of camps. Promote sessions are each their own card (one
+// image, one link, one SOCIAL task); Also-mention sessions (extended care etc.) only show on the calendar.
 const weekOn = () => $("weekMode").checked;
 let WIMG = {};   // camp name -> [image URLs] (kept while Randi changes picks)
 let WEEK = [];   // [{ name, idx: [SESS indexes], first: session }] — built at Generate
@@ -366,18 +369,21 @@ let WEEK_REPEATS = [];
 // "… (12/23/2026)", "… (Day 1 - 21 Dec 2026)", "… December 28-30"). The calendar already shows the date, so drop it.
 const MON = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
 const DAYN = "(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?";
-const ORD = "\\d{1,2}(?:st|nd|rd|th)?";
+const ORD = "\\d{1,2}(?!\\d)(?:st|nd|rd|th)?";
 const DATEX = `(?:${DAYN},?\\s+)?${MON}\\s+${ORD}(?:\\s*[-–]\\s*(?:${MON}\\s+)?${ORD})?(?:,?\\s+20\\d\\d)?`;
 function weekName(n) {
   const base = cleanName(n);
+  const tidy = (x) => x.replace(/(?:\s*[-,&]\s*){2,}/g, " ").replace(/\s{2,}/g, " ").replace(/^[\s|~:,\-–]+|[\s|~:,\-–]+$/g, "").trim();
+  const AGES = /\s*[|,]?\s*\(?ages?\s*\d+\s*(?:[-–]\s*\d+|\+)?\)?/gi;
   let t = base
     .replace(/\s*\((?=[^)]*(?:\d{1,2}\/\d{1,2}\/\d{2,4}|\bday\s*\d|20\d\d))[^)]*\)/gi, "")
     .replace(new RegExp(`\\s*\\((?:${DAYN})\\)`, "gi"), "")
-    .replace(/\s*[|,]?\s*\(?ages?\s*\d+\s*(?:[-–]\s*\d+|\+)?\)?/gi, "")
-    .replace(/\s*\(\d+\+\)/g, "")
+    .replace(/\s*\(\d+\+\)/g, "").replace(/\s*[-–]?\s*\bday\s*\d+\b/gi, "")
     .replace(new RegExp(`\\*{0,2}\\b${DATEX}\\*{0,2}`, "gi"), "")
-    .replace(/\s{2,}/g, " ")
-    .replace(/^[\s|~:,\-–]+|[\s|~:,\-–]+$/g, "").trim();
+;
+  // "Day Camp | Ages 5-7" and "Day Camp | Ages 8+" are different camps: keep the ages when little else is left.
+  const short = tidy(t.replace(AGES, ""));
+  t = short.length > 12 ? short : tidy(t.replace(/\s*\|\s*/g, " "));
   return t.length >= 4 ? t : base;
 }
 // Many CN camps are one MyStudio sign-up for several days in a row (Mon–Fri). Clubs that meet weekly span
@@ -489,9 +495,8 @@ $("gen").onclick = async () => {
   const week = weekOn();
   WEEK = [];
   if (week) {
-    const m = new Map();
-    SESS.forEach((s, i) => { const k = `${s.name.toLowerCase()}|${s._day}`; if (!m.has(k)) m.set(k, { name: s.name, idx: [], first: s }); m.get(k).idx.push(i); });
-    WEEK = [...m.values()];
+    // One card per MyStudio sign-up, so every camp, date and age group keeps its own link.
+    WEEK = SESS.map((s, i) => ({ name: s.name, idx: [i], first: s }));
     WEEK.forEach(w => Object.defineProperty(w, "imageUrl", { get: () => campImgs(w.name)[0] || "" }));
     const bad = (t) => { $("genErr").textContent = t; show($("genErr")); };
     if (WEEK.length > 12) return bad(`That's ${WEEK.length} camp cards. Keep it to 12 or fewer per email, so split this into two campaigns.`);
