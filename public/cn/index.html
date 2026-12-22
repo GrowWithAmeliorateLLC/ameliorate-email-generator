@@ -352,7 +352,7 @@ function renderSessions() {
 function readSession(e, kind, idx) {
   const key = `${kind}${idx}`, v = (f) => ($(`${key}_${f}`)?.value || "").trim();
   const d = evDate(e.due);
-  const week = weekOn(), days = week ? campDays(e, d) : [d], last = days[days.length - 1];
+  const week = weekOn(), days = campDays(e, d), last = days[days.length - 1];
   const us = (x) => `${usShort(x)}/${x.getFullYear()}`;
   return { name: week ? weekName(e.name) : cleanName(e.name), date: days.length > 1 ? `${us(d)} through ${us(last)} (one sign-up covers all ${days.length} days)` : us(d), start: v("start"), end: v("end"), ages: v("ages"), price: v("price"), content: e.content || "", link: e.link,
     id: e.id, _day: d.getTime(), _days: days.map(x => x.getTime()), _order: d.getTime() + minutesOf(v("start")) * 60000 };
