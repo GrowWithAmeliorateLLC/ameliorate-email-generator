@@ -3,6 +3,7 @@
 // Center footer details were collected from codeninjas.com and each center's Facebook page on 10/30/2026.
 // Cerritos, Covington, Fullerton, Hacienda Heights, Maple Ridge, Orange, Yorba Linda added 12/10/2026 (codeninjas.com + ClickUp).
 // 12/21/2026: Maple Ridge removed (Amy); Lakewood Ranch added, email only (pre-open; footer from codeninjas.com/fl-lakewoodranch).
+// 12/22/2026: Maple Ridge added back (Amy).
 // Blank fields were not confirmable; the email footer simply leaves them out.
 
 export { env, json, checkPass, cu, fieldValue, clickupToken, RANDI_ID, F_TEXT, F_CONTENT, TYPE_IDS } from "./_kc.js";
@@ -36,6 +37,7 @@ const LIST: CnLocation[] = [
   {"id": "Holladay", "name": "Code Ninjas Holladay", "short": "Holladay, UT", "list": "901301905079", "country": "US", "page": "https://www.codeninjas.com/ut-holladay", "address": "1957 East Murray Holladay Road, Holladay, UT 84117", "phone": "(385) 463-4443", "email": "holladayut@codeninjas.com", "facebook": "https://www.facebook.com/codeninjasholladay", "instagram": "https://www.instagram.com/codeninjasholladay/", "notes": ""},
   {"id": "LaderaRanch", "name": "Code Ninjas Ladera Ranch", "short": "Ladera Ranch, CA", "list": "901305936192", "country": "US", "page": "https://www.codeninjas.com/ca-ladera-ranch", "address": "25652 Crown Valley Parkway, Suite F-1, Ladera Ranch, CA 92694", "phone": "(949) 229-2853", "email": "laderaranchca@codeninjas.com", "facebook": "https://www.facebook.com/CodeNinjasLaderaRanch", "instagram": "https://www.instagram.com/codeninjasladeraranch/", "notes": ""},
   {"id": "LakewoodRanch", "name": "Code Ninjas Lakewood Ranch", "short": "Lakewood Ranch, FL", "list": "1400720000005205", "country": "US", "page": "https://www.codeninjas.com/fl-lakewoodranch", "address": "8736 State Road 70 E, Bradenton, FL 34202", "phone": "", "email": "", "facebook": "", "instagram": "https://www.instagram.com/codeninjas_lakewoodranch/", "notes": "PRE-OPEN center (codeninjas.com shows 'sign up for early access'). Promote the event's own registration, but never say the center is open for weekly programs; waitlist / early-access framing for anything beyond this event."},
+  {"id": "MapleRidge", "name": "Code Ninjas Maple Ridge", "short": "Maple Ridge, BC", "list": "1400720000004344", "country": "CA", "page": "https://www.codeninjas.com/mapleridge-bc-ca", "address": "22633 Selkirk Ave, #124, Maple Ridge, BC V2X 1C7", "phone": "(778) 556-2633", "email": "mapleridgebcca@codeninjas.com", "facebook": "", "instagram": "", "notes": "Canadian center: keep local terms from the card (e.g. PD Day, Pro-D Day) and the price exactly as given. Opens January 4, 2027: before then, promote the event's own registration and say the dojo opens January 4; never say weekly classes are running now."},
   {"id": "Medfield", "name": "Code Ninjas Medfield", "short": "Medfield, MA", "list": "901315099194", "country": "US", "page": "https://www.codeninjas.com/ma-medfield", "address": "18 North Meadow Road, Medfield, MA 02052", "phone": "(508) 233-3528", "email": "medfieldma@codeninjas.com", "facebook": "https://www.facebook.com/CodeNinjasMedfield", "instagram": "", "notes": ""},
   {"id": "MiraMesa", "name": "Code Ninjas Mira Mesa", "short": "Mira Mesa, CA", "list": "901309734932", "country": "US", "page": "https://www.codeninjas.com/ca-mira-mesa", "address": "9420 Mira Mesa Blvd, Suite E, San Diego, CA 92126", "phone": "(858) 879-9200", "email": "miramesaca@codeninjas.com", "facebook": "https://www.facebook.com/CodeNinjasMiraMesa", "instagram": "", "notes": ""},
   {"id": "Newcastle", "name": "Code Ninjas Newcastle", "short": "Newcastle, WA", "list": "901326876061", "country": "US", "page": "https://www.codeninjas.com/wa-newcastle", "address": "13316 Newcastle Commons Dr, Newcastle, WA 98059", "phone": "(425) 659-2633", "email": "newcastlewa@codeninjas.com", "facebook": "https://www.facebook.com/CodeNinjasNewcastle", "instagram": "https://www.instagram.com/codeninjasnewcastle/", "notes": ""},
@@ -82,6 +84,7 @@ const SERVICES: Record<string, Services> = {
   Holladay: { email: true, sms: true, social: true },
   LaderaRanch: { email: true, sms: false, social: true },
   LakewoodRanch: { email: true, sms: false, social: false },
+  MapleRidge: { email: true, sms: true, social: true }, // Fractional CMO events only
   Medfield: { email: true, sms: true, social: false },
   MiraMesa: { email: true, sms: true, social: true },
   Newcastle: { email: true, sms: true, social: true },
