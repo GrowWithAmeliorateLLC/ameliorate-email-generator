@@ -176,7 +176,7 @@ ANYTHING ELSE TO INCLUDE: ${b.notes || "(nothing)"}`;
   } else if (imageUrl) content.push({ type: "image", source: { type: "url", url: imageUrl } });
   content.push({ type: "text", text: user });
 
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
+  const ask = (blocks: any[]) => fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({
@@ -186,10 +186,15 @@ ANYTHING ELSE TO INCLUDE: ${b.notes || "(nothing)"}`;
       // "between_tools" is this model's way of saying "don't think before responding".
       thinking: { type: "between_tools" },
       system: week ? RULES + "\n" + WEEK_RULES : RULES,
-      messages: [{ role: "user", content }],
+      messages: [{ role: "user", content: blocks }],
     }),
   });
-  const raw = await res.text();
+  let res = await ask(content), raw = await res.text();
+  // Bucket photos are often bigger than Claude accepts. Write from the descriptions instead of failing.
+  if (res.status === 400 && /image|size|download|url/i.test(raw) && content.length > 1) {
+    const words = `${user}\n\nNOTE: the photo(s) could not be opened, so nobody has looked at them. Don't describe a photo; keep any imageAlt generic.`;
+    res = await ask([{ type: "text", text: words }]); raw = await res.text();
+  }
   if (!res.ok) return json({ error: `Claude API ${res.status}: ${raw.slice(0, 400)}` }, 502);
 
   let text = "", meta: any = {};
