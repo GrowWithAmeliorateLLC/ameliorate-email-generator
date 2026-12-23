@@ -50,6 +50,12 @@
   .weektog { display:flex; gap:10px; align-items:flex-start; background:var(--ice); border-radius:10px; padding:10px 12px; margin:12px 0 4px; font-weight:400; font-size:13px; cursor:pointer; }
   .weektog input { margin-top:3px; }
   .wev { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:8px 0; }
+  .cnt { display:inline-block; border-radius:8px; padding:8px 12px; margin:0 8px 8px 0; font-size:13px; font-weight:700; background:var(--ice); }
+  .cnt.full { background:#fde8ef; color:#8a0b4f; }
+  .post { display:grid; grid-template-columns:150px 1fr; gap:14px; border:1px solid var(--line); border-radius:10px; padding:12px; margin:10px 0; }
+  .post img { width:100%; border-radius:8px; }
+  .post .cap { white-space:pre-wrap; font-size:14px; max-height:220px; overflow:auto; }
+  @media (max-width:600px) { .post { grid-template-columns:1fr; } }
   .wev img { max-width:160px; margin-top:6px; border-radius:6px; }
 </style>
 </head>
@@ -94,6 +100,19 @@
       </div>
       <div id="svcNote" class="muted hide" style="margin-top:6px"></div>
       <div id="locErr" class="err hide"></div>
+    </section>
+
+    <!-- Approve social (pilot studios only) -->
+    <section class="card hide" id="approveCard">
+      <h2><span class="step">✓</span>Approve social</h2>
+      <div class="muted">SOCIAL cards from ClickUp that aren't scheduled yet. Approving one puts it on this studio's Facebook and Instagram through GoHighLevel, then marks the card scheduled. To change words or the picture, edit the ClickUp card and press Refresh.</div>
+      <div class="row" id="apGate" style="margin-top:10px;align-items:flex-end">
+        <div><label for="apPass">Approval passcode</label><input type="password" id="apPass" autocomplete="off"></div>
+        <div style="flex:0"><button class="ghost" id="apLoad" style="white-space:nowrap">Show posts</button></div>
+      </div>
+      <div id="apErr" class="err hide" role="alert"></div>
+      <div id="apCounts" style="margin-top:12px"></div>
+      <div id="apList" aria-live="polite"></div>
     </section>
 
     <!-- 2. Events -->
@@ -276,6 +295,70 @@ function computeDue(ev) {
 }
 
 
+// ---------- approve social (pilot) ----------
+const AP = { loc: "", owed: 0, months: [], queue: [] };
+const monthName = (ym) => new Date(+ym.slice(0, 4), +ym.slice(5) - 1, 1).toLocaleDateString("en-US", { month: "long" });
+function resetApprove(id) {
+  const mode = (LOCS[id] || {}).approve || "off";
+  AP.loc = id; AP.queue = []; AP.months = [];
+  show($("approveCard"), mode !== "off"); show($("apErr"), false); $("apLoad").textContent = "Show posts";
+  $("apCounts").innerHTML = ""; $("apList").innerHTML = mode === "setup" ? `<div class="flag">Not switched on for this studio yet. Amy needs to add its key on Netlify.</div>` : "";
+  show($("apGate"), mode === "on");
+}
+async function apApi(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", "x-approve-pass": $("apPass").value } });
+  let body = {}; try { body = await res.json(); } catch {}
+  if (!res.ok) throw Object.assign(new Error(body.error || `Error ${res.status}`), { body });
+  return body;
+}
+async function loadApprove() {
+  const loc = AP.loc;
+  show($("apErr"), false); $("apLoad").disabled = true; $("apList").innerHTML = `<div class="muted">Loading…</div>`;
+  try {
+    const j = await apApi(`/api/kc/social?loc=${loc}`);
+    if (loc !== AP.loc) return; // studio changed while loading
+    Object.assign(AP, j); $("apLoad").textContent = "Refresh"; drawApprove();
+  } catch (e) { if (loc === AP.loc) { $("apList").innerHTML = ""; $("apErr").textContent = e.message; show($("apErr")); } }
+  finally { $("apLoad").disabled = false; }
+}
+$("apLoad").onclick = loadApprove;
+$("apPass").addEventListener("keydown", e => { if (e.key === "Enter") loadApprove(); });
+function drawCounts() {
+  $("apCounts").innerHTML = AP.months.map(m => `<span class="cnt ${m.count >= AP.owed ? "full" : ""}">${monthName(m.month)}: ${m.count} of ${AP.owed}${m.count > AP.owed ? ` (${m.count - AP.owed} over)` : m.count === AP.owed ? " (full)" : ""}</span>`).join("");
+}
+function drawApprove() {
+  drawCounts();
+  $("apList").innerHTML = AP.queue.length ? AP.queue.map((p, i) => `<div class="post" id="ap${i}">
+    <div>${p.images.map(u => `<img src="${esc(u)}" alt="Picture for this post">`).join("") || `<div class="flag">No picture on the card</div>`}</div>
+    <div><div class="cap">${esc(p.caption) || "<i>No caption on the card</i>"}</div>
+      <div class="row" style="margin-top:8px"><div><label for="apd${i}">Date</label><input type="date" id="apd${i}" value="${esc(p.due)}"></div>
+      <div><label for="apt${i}">Time (studio time)</label><input type="time" id="apt${i}" value="10:00" style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px"></div></div>
+      <div style="margin-top:10px"><button class="apGo" data-i="${i}" ${p.caption && p.images.length ? "" : "disabled"}>Approve and schedule</button> <a href="${esc(p.url)}" target="_blank" rel="noopener" style="font-size:13px;margin-left:8px">Edit in ClickUp ↗</a></div>
+      <div class="apMsg"></div></div></div>`).join("") : `<div class="muted">Nothing waiting. Every SOCIAL card is already scheduled.</div>`;
+  document.querySelectorAll(".apGo").forEach(b => b.onclick = () => approve(+b.dataset.i, false));
+}
+async function approve(i, overLimit) {
+  const p = AP.queue[i], box = $(`ap${i}`), btn = box.querySelector(".apGo"), msg = box.querySelector(".apMsg"), loc = AP.loc;
+  const say = (cls, t) => { msg.innerHTML = `<div class="${cls}">${esc(t)}</div>`; };
+  const date = $(`apd${i}`).value, time = $(`apt${i}`).value;
+  btn.disabled = true; btn.textContent = "Scheduling…"; msg.innerHTML = "";
+  try {
+    const r = await apApi("/api/kc/approve", { method: "POST", body: JSON.stringify({ loc, taskId: p.id, date, time, caption: p.caption, overLimit }) });
+    if (loc !== AP.loc) return;
+    btn.textContent = "Scheduled"; say("ok", `Scheduled for ${r.at}, studio time. ${r.note || ""}`);
+    const m = AP.months.find(x => x.month === date.slice(0, 7)); if (m) { m.count = r.count; drawCounts(); }
+  } catch (e) {
+    if (loc !== AP.loc) return;
+    btn.textContent = "Approve and schedule";
+    if (!e.body || e.body.unsure || !e.body.error) { say("err", e.body && e.body.error ? e.message : "No clear answer came back. Check the Social Planner and press Refresh before trying again."); return; } // stays off: it may have gone through
+    btn.disabled = false;
+    if (e.body.overLimit) {
+      if (confirm(`${e.message}\n\nSchedule this one anyway?`)) return approve(i, true);
+      say("flag", "Not scheduled. This studio is at its limit for the month.");
+    } else say("err", e.message);
+  }
+}
+
 // ---------- events ----------
 function agesFromName(n) { const m = /\(([^)]*\d[^)]*)\)/.exec(n || ""); return m ? m[1] : ""; }
 function cleanName(n) { return (n || "").replace(/^\([^)]*\)\s*/, "").replace(/\s+copy$/i, "").trim(); }
@@ -285,6 +368,7 @@ $("loc").onchange = async () => {
   const so = !!(LOCS[id] && LOCS[id].socialOnly);
   ["svcEmail", "svcSms"].forEach(k => { $(k).disabled = so; if (so) $(k).checked = false; });
   $("svcNote").textContent = so ? "Social only for this studio (no email or SMS)." : ""; show($("svcNote"), so);
+  resetApprove(id);
   if (!id) return;
   $("events").innerHTML = `<div class="muted" style="margin-top:8px">Loading events…</div>`;
   show($("locErr"), false);

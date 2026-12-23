@@ -14,6 +14,12 @@
 [functions."cn-generate"]
   timeout = 26
 
+[functions."kc-social"]
+  timeout = 26
+
+[functions."kc-approve"]
+  timeout = 26
+
 [[headers]]
   for = "/*"
   [headers.values]
