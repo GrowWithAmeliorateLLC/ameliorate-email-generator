@@ -726,7 +726,7 @@ ${alsoHtml}
 
 // The week calendar (one table per calendar week), then a card per camp, then the logistics notes.
 // Mailchimp gets two cards per row that stack on phones. The safe version has no media queries to stack with,
-// so there each camp is one full-width row: picture left, words right.
+// so there each camp is one full-width row: picture on top, words underneath.
 function weekBlocks(em, F, FD) {
   const full = $("platform").value === "mc";
   const rows = (em.cards || []).map(c => ({ c, w: WEEK[c.eventIndex] })).filter(x => x.w);
@@ -772,9 +772,11 @@ ${body}
           </td>`;
     for (let i = 0; i < rows.length; i += 2) cardRows += `<tr>${td(rows[i], true)}${rows[i + 1] ? td(rows[i + 1], false) : `<td class="card" width="50%"></td>`}</tr>`;
   } else {
+    // Picture on top, words underneath, full width (like KC), so phones don't squeeze the text into a skinny column.
     cardRows = rows.map(x => `<tr>
-          <td width="38%" valign="top" style="padding:0 14px 26px 0;">${pic(x, 187)}</td>
-          <td width="62%" valign="top" style="padding:0 0 26px; font-family:${F};">
+          <td valign="top" style="padding:0 0 28px; font-family:${F};">
+            ${pic(x, 528)}
+            <div style="height:12px; line-height:12px; font-size:0;">&nbsp;</div>
             ${words(x)}
           </td>
         </tr>`).join("\n");
