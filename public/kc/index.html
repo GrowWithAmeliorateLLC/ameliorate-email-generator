@@ -107,8 +107,9 @@
       <h2><span class="step">✓</span>Approve social</h2>
       <div class="muted">Making a new post? Skip this and use <b>Schedule post</b> at the bottom after you generate it. This list is for SOCIAL cards already in ClickUp that aren't scheduled yet. Approving one puts it on this studio's Facebook and Instagram through GoHighLevel, then marks the card scheduled. To change words or the picture, edit the ClickUp card and press Refresh.</div>
       <div class="row" id="apGate" style="margin-top:10px;align-items:flex-end">
-        <div><label for="apPass">Approval passcode</label><input type="password" id="apPass" autocomplete="off"></div>
+        <div id="apPassBox"><label for="apPass">Approval passcode (once per computer)</label><input type="password" id="apPass" autocomplete="off"></div>
         <div style="flex:0"><button class="ghost" id="apLoad" style="white-space:nowrap">Show posts</button></div>
+        <div id="apSaved" class="muted hide">Passcode saved on this computer. <a href="#" id="apForget">Forget it</a></div>
       </div>
       <div id="apErr" class="err hide" role="alert"></div>
       <div id="apCounts" style="margin-top:12px"></div>
@@ -211,7 +212,7 @@
         <div id="dueNote" class="muted"></div>
         <div class="row hide" id="schedRow" style="margin-top:12px">
           <div><label for="schedTime">Post time (studio time)</label><input type="time" id="schedTime" value="10:00" style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px"></div>
-          <div id="schedPassBox"><label for="schedPass">Approval passcode (once per visit)</label><input type="password" id="schedPass" autocomplete="off"></div>
+          <div id="schedPassBox"><label for="schedPass">Approval passcode (once per computer)</label><input type="password" id="schedPass" autocomplete="off"></div>
         </div>
         <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button id="schedule" class="hide">Schedule post</button> <button id="push">Push to ClickUp</button> <span id="pushStatus" class="muted" role="status"></span></div>
         <div id="schedNote" class="muted hide" style="margin-top:8px">Schedule post puts it on this studio's Facebook and Instagram for the date and time above, and saves it in ClickUp marked scheduled.</div>
@@ -302,6 +303,11 @@ function computeDue(ev) {
 
 // ---------- approve social (pilot) ----------
 const AP = { loc: "", owed: 0, months: [], queue: [] };
+// The approval passcode is remembered in this browser once the server has accepted it, and dropped if it's refused.
+const AP_KEY = "socialApprovePass";
+const apStore = { get() { try { return localStorage.getItem(AP_KEY) || ""; } catch { return ""; } }, set(v) { try { v ? localStorage.setItem(AP_KEY, v) : localStorage.removeItem(AP_KEY); } catch {} } };
+function drawPass() { const saved = !!apStore.get(); show($("apPassBox"), !saved); show($("apSaved"), saved); }
+function forgetPass() { apStore.set(""); $("apPass").value = $("schedPass").value = ""; drawPass(); show($("schedPassBox")); }
 const monthName = (ym) => new Date(+ym.slice(0, 4), +ym.slice(5) - 1, 1).toLocaleDateString("en-US", { month: "long" });
 function resetApprove(id) {
   const mode = (LOCS[id] || {}).approve || "off";
@@ -313,7 +319,9 @@ function resetApprove(id) {
 async function apApi(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", "x-approve-pass": $("apPass").value } });
   let body = {}; try { body = await res.json(); } catch {}
+  if (res.status === 401) forgetPass();
   if (!res.ok) throw Object.assign(new Error(body.error || `Error ${res.status}`), { body });
+  apStore.set($("apPass").value); drawPass();
   return body;
 }
 async function loadApprove() {
@@ -327,6 +335,8 @@ async function loadApprove() {
   finally { $("apLoad").disabled = false; }
 }
 $("apLoad").onclick = loadApprove;
+$("apForget").onclick = (e) => { e.preventDefault(); forgetPass(); };
+$("apPass").value = apStore.get(); drawPass();
 $("apPass").addEventListener("keydown", e => { if (e.key === "Enter") loadApprove(); });
 function drawCounts() {
   $("apCounts").innerHTML = AP.months.map(m => `<span class="cnt ${m.count >= AP.owed ? "full" : ""}">${monthName(m.month)}: ${m.count} of ${AP.owed}${m.count > AP.owed ? ` (${m.count - AP.owed} over)` : m.count === AP.owed ? " (full)" : ""}</span>`).join("");
@@ -1124,7 +1134,7 @@ $("schedule").onclick = async () => {
   try {
     pushBusy("Checking…");
     try { Object.assign(AP, await apApi(`/api/kc/social?loc=${body.loc}`)); }
-    catch (e) { $("apPass").value = $("schedPass").value = ""; show($("schedPassBox")); return stop(`${e.message} Nothing was saved or scheduled.`); }
+    catch (e) { show($("schedPassBox"), !$("apPass").value); return stop(`${e.message} Nothing was saved or scheduled.`); }
     show($("schedPassBox"), false);
     // Over the monthly limit? Ask before saving anything.
     const over = AP.months.map(m => ({ ...m, add: posts.filter(p => p.due.slice(0, 7) === m.month).length })).filter(m => m.add && m.count + m.add > AP.owed);
