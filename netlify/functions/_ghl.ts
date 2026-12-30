@@ -24,6 +24,10 @@ export const STUDIOS: Record<string, SocialStudio> = {
     // Studio rule: no holidays, ever.
     banned: /\b(halloween|christmas|xmas|thanksgiving|santa|grinch|spooky|costumes?|easter|valentine'?s?|hanukkah|holidays?)\b/i,
   },
+  // Added 12/30/2026 after the first real post went through. Each stays off until its key is on Netlify.
+  "san-antonio": { ghl: "2rCe1x6vRsiwCCD84YqG", tokenEnv: "GHL_SOCIAL_SAN_ANTONIO", tz: "America/Chicago", owed: 12 },
+  wixom: { ghl: "GAdteQ5HpsyYr1Ko5R4b", tokenEnv: "GHL_SOCIAL_WIXOM", tz: "America/Detroit", owed: 12 },
+  woodbury: { ghl: "kGmleWHw3mQGMhRymDgL", tokenEnv: "GHL_SOCIAL_WOODBURY", tz: "America/Chicago", owed: 12 },
 };
 
 const GHL_USER = "QnHQwwv5SqA2VDrgiIYt"; // Amy's GoHighLevel user id (who the post is credited to)
