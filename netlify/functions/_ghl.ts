@@ -32,20 +32,22 @@ export const STUDIOS: Record<string, SocialStudio> = {
 };
 
 // Code Ninjas centers that get social from us (12/30/2026). Ids are the ones in _cn.ts. Each stays off until its key is on Netlify.
-// Brookfield, Draper and Port Credit have no Instagram connected in GoHighLevel, so they post to Facebook alone.
-// Missing on purpose, no GoHighLevel id on file yet: Brampton West, Clairemont, Maple Ridge.
+// Brookfield, Draper, Maple Ridge and Port Credit have no Instagram connected in GoHighLevel, so they post to Facebook alone.
 export const CENTERS: Record<string, SocialStudio> = {
   AlisoViejo: { ghl: "GJ0BNp919OBIDJdBTICP", tokenEnv: "GHL_SOCIAL_CN_ALISO_VIEJO", tz: "America/Los_Angeles", owed: 12 },
   Barrhaven: { ghl: "t7wPgNLXStdY9WaaToQr", tokenEnv: "GHL_SOCIAL_CN_BARRHAVEN", tz: "America/Toronto", owed: 12 },
+  BramptonWest: { ghl: "jtlQXTGPj4V3Y2UT4Sjb", tokenEnv: "GHL_SOCIAL_CN_BRAMPTON_WEST", tz: "America/Toronto", owed: 12 },
   Brookfield: { ghl: "6GkTte4XLqeutTlHbgwF", tokenEnv: "GHL_SOCIAL_CN_BROOKFIELD", tz: "America/Chicago", owed: 12, fbOnlyOk: true },
   Broomfield: { ghl: "c2axWWIN4Qv8nnSBM4lM", tokenEnv: "GHL_SOCIAL_CN_BROOMFIELD", tz: "America/Denver", owed: 12 },
   Burke: { ghl: "YTp8ic1FeOsD8bm3QmZj", tokenEnv: "GHL_SOCIAL_CN_BURKE", tz: "America/New_York", owed: 12 },
+  Clairemont: { ghl: "gFf0vmvRNZXaIA5EkItB", tokenEnv: "GHL_SOCIAL_CN_CLAIREMONT", tz: "America/Los_Angeles", owed: 12 },
   Covington: { ghl: "hw5gIO824P855zChqJir", tokenEnv: "GHL_SOCIAL_CN_COVINGTON", tz: "America/Los_Angeles", owed: 12 },
   Draper: { ghl: "Vj0mJkg0APYW539KxQME", tokenEnv: "GHL_SOCIAL_CN_DRAPER", tz: "America/Denver", owed: 12, fbOnlyOk: true },
   ElSegundo: { ghl: "oB7ltVQOtWHt36rQHHkS", tokenEnv: "GHL_SOCIAL_CN_EL_SEGUNDO", tz: "America/Los_Angeles", owed: 12 },
   Glendale: { ghl: "QWOQ9O0Tg5Aif2uLR4Sy", tokenEnv: "GHL_SOCIAL_CN_GLENDALE", tz: "America/Phoenix", owed: 12 },
   Holladay: { ghl: "YgKcREPc1PndZPPksI6c", tokenEnv: "GHL_SOCIAL_CN_HOLLADAY", tz: "America/Denver", owed: 12 },
   LaderaRanch: { ghl: "AUb2zDC5OmHG29TVJgPz", tokenEnv: "GHL_SOCIAL_CN_LADERA_RANCH", tz: "America/Los_Angeles", owed: 12 },
+  MapleRidge: { ghl: "FHwhPH33A7rW6YXfSrTc", tokenEnv: "GHL_SOCIAL_CN_MAPLE_RIDGE", tz: "America/Vancouver", owed: 12, fbOnlyOk: true },
   MiraMesa: { ghl: "ePKXD39Hm59S5h5tByUY", tokenEnv: "GHL_SOCIAL_CN_MIRA_MESA", tz: "America/Los_Angeles", owed: 12 },
   Newcastle: { ghl: "EhwEuSBxogrkRBNmILLU", tokenEnv: "GHL_SOCIAL_CN_NEWCASTLE", tz: "America/Los_Angeles", owed: 12 },
   NewportBeach: { ghl: "jmdPCDWDJDA4XrVs3jsW", tokenEnv: "GHL_SOCIAL_CN_NEWPORT_BEACH", tz: "America/Los_Angeles", owed: 12 },
