@@ -300,7 +300,7 @@ const AP = { loc: "", owed: 0, months: [], queue: [] };
 const monthName = (ym) => new Date(+ym.slice(0, 4), +ym.slice(5) - 1, 1).toLocaleDateString("en-US", { month: "long" });
 function resetApprove(id) {
   const mode = (LOCS[id] || {}).approve || "off";
-  AP.loc = id; AP.queue = []; AP.months = [];
+  AP.loc = id; AP.queue = []; AP.months = []; AP.empty = [];
   show($("approveCard"), mode !== "off"); show($("apErr"), false); $("apLoad").textContent = "Show posts";
   $("apCounts").innerHTML = ""; $("apList").innerHTML = mode === "setup" ? `<div class="flag">Not switched on for this studio yet. Amy needs to add its key on Netlify.</div>` : "";
   show($("apGate"), mode === "on");
@@ -334,7 +334,8 @@ function drawApprove() {
       <div class="row" style="margin-top:8px"><div><label for="apd${i}">Date</label><input type="date" id="apd${i}" value="${esc(p.due)}"></div>
       <div><label for="apt${i}">Time (studio time)</label><input type="time" id="apt${i}" value="10:00" style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px"></div></div>
       <div style="margin-top:10px"><button class="apGo" data-i="${i}" ${p.caption && p.images.length ? "" : "disabled"}>Approve and schedule</button> <a href="${esc(p.url)}" target="_blank" rel="noopener" style="font-size:13px;margin-left:8px">Edit in ClickUp ↗</a></div>
-      <div class="apMsg"></div></div></div>`).join("") : `<div class="muted">Nothing waiting. Every SOCIAL card is already scheduled.</div>`;
+      <div class="apMsg"></div></div></div>`).join("") : (AP.empty || []).length ? `<div class="muted">No posts are ready to approve yet. The Approve button shows up here once a card has words and a picture.</div>` : `<div class="muted">Nothing waiting. Every SOCIAL card is already scheduled.</div>`;
+  if ((AP.empty || []).length) $("apList").innerHTML += `<div class="flag" style="margin-top:10px"><b>${AP.empty.length} blank card${AP.empty.length === 1 ? "" : "s"} still need${AP.empty.length === 1 ? "s" : ""} words and a picture:</b><br>${AP.empty.map(c => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.event || "SOCIAL card")} ↗</a>${c.due ? ` (due ${+c.due.slice(5, 7)}/${+c.due.slice(8)})` : ""}`).join("<br>")}</div>`;
   document.querySelectorAll(".apGo").forEach(b => b.onclick = () => approve(+b.dataset.i, false));
 }
 async function approve(i, overLimit) {
@@ -1088,6 +1089,13 @@ $("push").onclick = async () => {
     $("pushOut").innerHTML = `<div class="${j.ok ? "ok" : "err"}">` +
       j.results.map(r => (r.action === "failed" ? `✗ ${r.name}: ${esc(r.error)}` : `✓ <a href="${r.url}" target="_blank" rel="noopener">${r.name}</a> ${r.action}`) +
         (r.parentName ? ` <span class="muted">under <a href="${r.parentUrl}" target="_blank" rel="noopener">${esc(r.parentName)}</a></span>` : "")).join("<br>") + `</div>`;
+    // Social just landed in ClickUp: take them straight to the Approve step.
+    const socialIn = (body.social || body.socials) && j.results.some(r => r.action !== "failed" && /social/i.test(r.name));
+    if (socialIn && AP.loc === body.loc && (LOCS[body.loc] || {}).approve === "on") {
+      $("pushOut").innerHTML += `<div class="ok" style="margin-top:8px">Next: approve the social post. <a href="#approveCard">Go to Approve social ↑</a></div>`;
+      if ($("apPass").value) await loadApprove();
+      $("approveCard").scrollIntoView({ behavior: "smooth" });
+    }
   } catch (e) { $("pushOut").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
   finally { $("push").disabled = false; $("pushStatus").textContent = ""; }
 };
