@@ -143,7 +143,13 @@ export async function monthPosts(s: SocialStudio, ym: string): Promise<Planned[]
     }
     if (posts.length < 100) break;
   }
-  return [...seen.values()];
+  // Facebook and Instagram copies made separately don't share a parent: same minute + same opening words = one post.
+  const once = new Map<string, Planned>();
+  for (const p of seen.values()) {
+    const key = `${Math.floor(p.when / 60e3)}|${p.caption.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "").slice(0, 40)}`;
+    if (!once.has(key) || once.get(key)!.caption.length < p.caption.length) once.set(key, p);
+  }
+  return [...once.values()];
 }
 export const sameCaption = (a: string, b: string) => {
   const n = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
