@@ -21,6 +21,41 @@ function matches(s: any, kind: Kind) {
   return new RegExp(`\\b${kind}S?\\b`).test(String(s?.name || "").trim().toUpperCase());
 }
 
+// ---------- SEND TO (which MyStudio list gets the email) ----------
+// San Antonio's customer list is bigger than MyStudio's 5,000-a-day email limit (Dec 2026), so its emails
+// go out by saved list. The line is written at the top of the EMAIL task's description and shown in the app
+// after the push. If MyStudio raises the limit, delete the studio's entry here. Other studios get no line.
+const SEND_TO: Record<string, { toddlers: string; everyone: string }> = {
+  "san-antonio": {
+    toddlers: 'SEND TO: "SA Toddlers: Ages 2-4" (Participants page) + leads, same day.',
+    everyone: 'SEND TO: Day 1: "SA List 1: Older customers" (Customers page) + leads. Day 2, at least 25 hours later: "SA List 2: New Amilia families" (Customers page).',
+  },
+};
+
+// Highest age in "(5-12y) Camp" -> 12, "(18m-4y) Class" -> 4; null when the name has no ages.
+function topAge(name: string): number | null {
+  const m = /\(([^)]*\d[^)]*)\)/.exec(name || "");
+  const n = m ? m[1].match(/\d+(\.\d+)?/g) : null;
+  return n ? Number(n[n.length - 1]) : null;
+}
+
+// Toddlers only when the card is ages 4 and under and the email doesn't also cover older kids.
+function sendTo(locId: string, card: any, html: string): string {
+  const rule = SEND_TO[locId];
+  if (!rule) return "";
+  let tops = [topAge(card?.name)].filter((n) => n != null) as number[];
+  if (!tops.length) tops = (card?.subtasks || []).map((s: any) => topAge(s?.name)).filter((n: any) => n != null);
+  const text = String(html || "").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const m of text.matchAll(/\bages?:?\s*\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*(\d+)/gi)) tops.push(Number(m[1]));
+  return tops.length && Math.max(...tops) <= 4 ? rule.toddlers : rule.everyone;
+}
+
+// Puts the line first and keeps any notes already on the task.
+function withSendTo(line: string, old: string): string {
+  const rest = String(old || "").split("\n").filter((l) => !/^\W*SEND TO:/i.test(l)).join("\n").trim();
+  return `**${line}**${rest ? `\n\n${rest}` : ""}`;
+}
+
 export default async (req: Request) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   const denied = checkPass(req);
@@ -66,23 +101,27 @@ export default async (req: Request) => {
     return json({ error: `Couldn't use that event card: ${e.message || e}` }, 400);
   }
 
+  const sendLine = b.email?.html ? sendTo(b.loc, cards[b.parentId], b.email.html) : "";
   const results: any[] = [];
   for (const { parentId, job: j } of plan) {
     const parent = cards[parentId];
     const where = { parentName: parent.name, parentUrl: parent.url || `https://app.clickup.com/t/${parent.id}` };
     const fields = [{ id: F_CONTENT, value: j.content }];
     if (j.text) fields.push({ id: F_TEXT, value: j.text });
+    const line = j.name === "EMAIL" ? sendLine : "";
+    const tag = line ? ` · ${line}` : ""; // shows next to the task link in the app
     try {
       const prior = (parent.subtasks || []).find((s: any) => matches(s, j.name));
       if (prior) {
+        const notes = line ? await cu(`/task/${prior.id}?include_markdown_description=true`, token) : null;
         await cu(`/task/${prior.id}`, token, {
           method: "PUT",
-          body: JSON.stringify({ due_date: dueMs(j.due), due_date_time: false, assignees: { add: [RANDI_ID] } }),
+          body: JSON.stringify({ ...(line ? { markdown_content: withSendTo(line, notes?.markdown_description || notes?.description || "") } : {}), due_date: dueMs(j.due), due_date_time: false, assignees: { add: [RANDI_ID] } }),
         });
         for (const f of fields) {
           await cu(`/task/${prior.id}/field/${f.id}`, token, { method: "POST", body: JSON.stringify({ value: f.value }) });
         }
-        results.push({ name: prior.name || j.name, action: "updated", id: prior.id, url: prior.url || `https://app.clickup.com/t/${prior.id}`, ...where });
+        results.push({ name: prior.name || j.name, action: `updated${tag}`, id: prior.id, url: prior.url || `https://app.clickup.com/t/${prior.id}`, ...where });
       } else {
         const t = await cu(`/list/${loc.list}/task`, token, {
           method: "POST",
@@ -93,12 +132,13 @@ export default async (req: Request) => {
             due_date: dueMs(j.due),
             due_date_time: false,
             custom_item_id: TYPE_IDS[j.name],
+            ...(line ? { markdown_content: withSendTo(line, "") } : {}),
             custom_fields: fields,
           }),
         });
         // Remember it so a second push of the same kind to this card updates instead of duplicating.
         (parent.subtasks ||= []).push({ id: t.id, name: j.name, url: t.url, custom_item_id: TYPE_IDS[j.name] });
-        results.push({ name: j.name, action: "created", id: t.id, url: t.url, ...where });
+        results.push({ name: j.name, action: `created${tag}`, id: t.id, url: t.url, ...where });
       }
     } catch (e: any) {
       results.push({ name: j.name, action: "failed", error: String(e.message || e), ...where });
