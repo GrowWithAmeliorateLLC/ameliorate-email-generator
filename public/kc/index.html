@@ -1089,6 +1089,13 @@ $("push").onclick = async () => {
     $("pushOut").innerHTML = `<div class="${j.ok ? "ok" : "err"}">` +
       j.results.map(r => (r.action === "failed" ? `✗ ${r.name}: ${esc(r.error)}` : `✓ <a href="${r.url}" target="_blank" rel="noopener">${r.name}</a> ${r.action}`) +
         (r.parentName ? ` <span class="muted">under <a href="${r.parentUrl}" target="_blank" rel="noopener">${esc(r.parentName)}</a></span>` : "")).join("<br>") + `</div>`;
+    // Social just landed in ClickUp: take them straight to the Approve step.
+    const socialIn = (body.social || body.socials) && j.results.some(r => r.action !== "failed" && /social/i.test(r.name));
+    if (socialIn && AP.loc === body.loc && (LOCS[body.loc] || {}).approve === "on") {
+      $("pushOut").innerHTML += `<div class="ok" style="margin-top:8px">Next: approve the social post. <a href="#approveCard">Go to Approve social ↑</a></div>`;
+      if ($("apPass").value) await loadApprove();
+      $("approveCard").scrollIntoView({ behavior: "smooth" });
+    }
   } catch (e) { $("pushOut").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
   finally { $("push").disabled = false; $("pushStatus").textContent = ""; }
 };
