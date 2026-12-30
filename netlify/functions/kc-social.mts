@@ -24,15 +24,18 @@ export default async (req: Request) => {
       }
     })();
     const [counts] = await Promise.all([Promise.all(months.map((m) => monthPosts(s, m))), list]);
+    const names = new Map(tasks.map((t) => [t.id, t.name]));
     const queue = tasks
       .filter((t) => isSocial(t) && !["done", "closed"].includes(t.status?.type) && !/^(scheduled|complete)$/i.test(t.status?.status || ""))
       .map((t) => {
         const caption = fieldValue(t, F_TEXT).trim(), media = mediaOf(fieldValue(t, F_CONTENT));
-        return { id: t.id, name: t.name, url: t.url, caption, images: media.map((m) => m.url), due: t.due_date ? localDate(Number(t.due_date), s.tz) : "" };
+        return { id: t.id, parent: t.parent || "", name: t.name, url: t.url, caption, images: media.map((m) => m.url), due: t.due_date ? localDate(Number(t.due_date), s.tz) : "" };
       })
-      .filter((c) => c.caption || c.images.length)
       .sort((a, b) => a.due.localeCompare(b.due));
-    return json({ owed: s.owed, months: months.map((m, i) => ({ month: m, count: counts[i].length })), queue });
+    // Cards with no caption and no picture can't be approved yet, so they're listed on their own.
+    const isEmpty = (c: any) => !c.caption && !c.images.length;
+    const empty = queue.filter(isEmpty).map((c) => ({ url: c.url, due: c.due, event: names.get(c.parent) || "" }));
+    return json({ owed: s.owed, months: months.map((m, i) => ({ month: m, count: counts[i].length })), queue: queue.filter((c) => !isEmpty(c)), empty });
   } catch (e: any) {
     return json({ error: String(e.message || e) }, 502);
   }
