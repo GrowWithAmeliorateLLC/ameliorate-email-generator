@@ -105,7 +105,7 @@
     <!-- Approve social (pilot studios only) -->
     <section class="card hide" id="approveCard">
       <h2><span class="step">✓</span>Approve social</h2>
-      <div class="muted">SOCIAL cards from ClickUp that aren't scheduled yet. Approving one puts it on this studio's Facebook and Instagram through GoHighLevel, then marks the card scheduled. To change words or the picture, edit the ClickUp card and press Refresh.</div>
+      <div class="muted">Making a new post? Skip this and use <b>Schedule post</b> at the bottom after you generate it. This list is for SOCIAL cards already in ClickUp that aren't scheduled yet. Approving one puts it on this studio's Facebook and Instagram through GoHighLevel, then marks the card scheduled. To change words or the picture, edit the ClickUp card and press Refresh.</div>
       <div class="row" id="apGate" style="margin-top:10px;align-items:flex-end">
         <div><label for="apPass">Approval passcode</label><input type="password" id="apPass" autocomplete="off"></div>
         <div style="flex:0"><button class="ghost" id="apLoad" style="white-space:nowrap">Show posts</button></div>
@@ -199,17 +199,22 @@
       </div>
 
       <div class="card">
-        <h2><span class="step">7</span>Push to ClickUp</h2>
+        <h2><span class="step">7</span><span id="pushTitle">Push to ClickUp</span></h2>
         <label>Put the subtasks under this card</label>
         <select id="parent"></select>
         <table class="due" style="margin-top:10px">
           <tr id="dueEmailRow"><td><b>EMAIL</b> due</td><td><input type="date" id="dueEmail"></td><td class="muted" id="ruleEmail">5–7 days before, never Mon/Sat</td></tr>
           <tr id="dueSmsRow"><td><b>SMS</b> due</td><td><input type="date" id="dueSms"></td><td class="muted" id="ruleSms">3 days before</td></tr>
-          <tr id="dueSocialRow"><td><b>SOCIAL</b> due</td><td><input type="date" id="dueSocial"></td><td class="muted" id="ruleSocial">10 days before</td></tr>
+          <tr id="dueSocialRow"><td id="dueSocialLbl"><b>SOCIAL</b> due</td><td><input type="date" id="dueSocial"></td><td class="muted" id="ruleSocial">10 days before</td></tr>
         </table>
         <table class="due hide" id="weekSocialDue"></table>
         <div id="dueNote" class="muted"></div>
-        <div style="margin-top:14px"><button id="push">Push to ClickUp</button> <span id="pushStatus" class="muted"></span></div>
+        <div class="row hide" id="schedRow" style="margin-top:12px">
+          <div><label for="schedTime">Post time (studio time)</label><input type="time" id="schedTime" value="10:00" style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px"></div>
+          <div id="schedPassBox"><label for="schedPass">Approval passcode (once per visit)</label><input type="password" id="schedPass" autocomplete="off"></div>
+        </div>
+        <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button id="schedule" class="hide">Schedule post</button> <button id="push">Push to ClickUp</button> <span id="pushStatus" class="muted" role="status"></span></div>
+        <div id="schedNote" class="muted hide" style="margin-top:8px">Schedule post puts it on this studio's Facebook and Instagram for the date and time above, and saves it in ClickUp marked scheduled.</div>
         <div id="pushOut"></div>
         <div class="muted" style="margin-top:12px">Loading the email in MyStudio: paste the HTML in Template Builder, then clear Row → Border ("Solid") and set the padding under the hero image to 0.</div>
       </div>
@@ -1063,6 +1068,14 @@ function renderResults() {
   $("ruleSms").textContent = cad ? `${cad.sms} days before (this studio's schedule)` : "3 days before";
   $("ruleSocial").textContent = cad ? `${cad.social} days before (this studio's schedule)` : "10 days before";
   $("pushOut").innerHTML = "";
+  // One-click "Schedule post" for studios with Approve switched on.
+  const one = soc && AP.loc === $("loc").value && (LOCS[AP.loc] || {}).approve === "on", more = !!(svc.email && c.email) || !!(svc.sms && c.sms);
+  ["schedRow", "schedule", "schedNote"].forEach(k => show($(k), one));
+  show($("schedPassBox"), one && !$("apPass").value);
+  $("pushTitle").textContent = one ? "Schedule it" : "Push to ClickUp";
+  $("schedule").textContent = (wsoc.length > 1 ? "Schedule posts" : "Schedule post") + (more ? ` + push ${[svc.email && c.email && "email", svc.sms && c.sms && "SMS"].filter(Boolean).join(" and ")} to ClickUp` : "");
+  $("push").textContent = one ? "Save to ClickUp only" : "Push to ClickUp"; $("push").className = one ? "ghost" : "";
+  $("dueSocialLbl").innerHTML = one ? "<b>Post</b> date" : "<b>SOCIAL</b> due";
   $("results").scrollIntoView({ behavior: "smooth" });
 }
 function refreshPreview() {
@@ -1075,7 +1088,7 @@ function refreshPreview() {
 $("copyHtml").onclick = async () => { await navigator.clipboard.writeText(buildEmail()); $("copyHtml").textContent = "Copied ✓"; setTimeout(() => $("copyHtml").textContent = "Copy HTML", 1500); };
 
 // ---------- push ----------
-$("push").onclick = async () => {
+function pushBody() {
   const svc = COPY._services, body = { loc: $("loc").value, parentId: $("parent").value, dueDates: {} };
   if (svc.email && COPY.email) { body.email = { subject: $("subjectEdit").value.trim(), html: buildEmail() }; body.dueDates.email = $("dueEmail").value; }
   if (svc.sms && COPY.sms) { body.sms = { text: smsFull($(`sms${state.smsIdx}`).value) }; body.dueDates.sms = $("dueSms").value; }
@@ -1083,21 +1096,58 @@ $("push").onclick = async () => {
     body.socials = (COPY._wsoc || []).map((x, k) => { const w = WEEK[x.eventIndex];
       return { parentId: w.first.id, caption: $(`wcap${k}`).value.trim(), imageUrl: w.imageUrl, due: $(`wdue${k}`).value }; });
   } else if (svc.social && COPY.social) { body.social = { caption: $("caption").value.trim(), imageUrl: $("img").value.trim() }; body.dueDates.social = $("dueSocial").value; }
-  $("push").disabled = true; $("pushStatus").textContent = "Pushing…"; $("pushOut").innerHTML = "";
+  return body;
+}
+const pushLines = (j) => `<div class="${j.ok ? "ok" : "err"}">` +
+  j.results.map(r => (r.action === "failed" ? `✗ ${r.name}: ${esc(r.error)}` : `✓ <a href="${r.url}" target="_blank" rel="noopener">${r.name}</a> ${r.action}`) +
+    (r.parentName ? ` <span class="muted">under <a href="${r.parentUrl}" target="_blank" rel="noopener">${esc(r.parentName)}</a></span>` : "")).join("<br>") + `</div>`;
+const pushBusy = (t) => { $("push").disabled = $("schedule").disabled = !!t; $("pushStatus").textContent = t; };
+
+$("push").onclick = async () => {
+  const body = pushBody();
+  pushBusy("Pushing…"); $("pushOut").innerHTML = "";
+  try { $("pushOut").innerHTML = pushLines(await api("/api/kc/push", { method: "POST", body: JSON.stringify(body) })); }
+  catch (e) { $("pushOut").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  finally { pushBusy(""); }
+};
+
+// One click: save to ClickUp, then schedule in GoHighLevel. Everything we can check is checked before anything is saved.
+$("schedule").onclick = async () => {
+  const body = pushBody(), time = $("schedTime").value, out = $("pushOut"), stop = (t) => { out.innerHTML = `<div class="err">${esc(t)}</div>`; };
+  const posts = body.socials || [{ ...body.social, due: body.dueDates.social }];
+  out.innerHTML = "";
+  if (!$("apPass").value) $("apPass").value = $("schedPass").value;
+  if (!$("apPass").value) { stop("Type the approval passcode first."); $("schedPass").focus(); return; }
+  if (posts.some(p => !p.caption)) return stop("A post has no caption.");
+  if (posts.some(p => !/^https:\/\/\S+\.(jpe?g|png)(\?\S*)?$/i.test(p.imageUrl || ""))) return stop("Instagram needs a picture. Add a JPG or PNG image link in step 3.");
+  if (!time || posts.some(p => !p.due || new Date(`${p.due}T${time}`) < Date.now() + 10 * 60e3)) return stop("Pick a post date and time that hasn't passed.");
   try {
+    pushBusy("Checking…");
+    try { Object.assign(AP, await apApi(`/api/kc/social?loc=${body.loc}`)); }
+    catch (e) { $("apPass").value = $("schedPass").value = ""; show($("schedPassBox")); return stop(`${e.message} Nothing was saved or scheduled.`); }
+    show($("schedPassBox"), false);
+    // Over the monthly limit? Ask before saving anything.
+    const over = AP.months.map(m => ({ ...m, add: posts.filter(p => p.due.slice(0, 7) === m.month).length })).filter(m => m.add && m.count + m.add > AP.owed);
+    if (over.length && !confirm(over.map(m => `${monthName(m.month)} already has ${m.count} posts and this studio is owed ${AP.owed}.`).join("\n") + "\n\nSchedule anyway?")) return stop("Nothing was saved or scheduled. This studio is at its limit for the month.");
+    pushBusy("Saving to ClickUp…");
     const j = await api("/api/kc/push", { method: "POST", body: JSON.stringify(body) });
-    $("pushOut").innerHTML = `<div class="${j.ok ? "ok" : "err"}">` +
-      j.results.map(r => (r.action === "failed" ? `✗ ${r.name}: ${esc(r.error)}` : `✓ <a href="${r.url}" target="_blank" rel="noopener">${r.name}</a> ${r.action}`) +
-        (r.parentName ? ` <span class="muted">under <a href="${r.parentUrl}" target="_blank" rel="noopener">${esc(r.parentName)}</a></span>` : "")).join("<br>") + `</div>`;
-    // Social just landed in ClickUp: take them straight to the Approve step.
-    const socialIn = (body.social || body.socials) && j.results.some(r => r.action !== "failed" && /social/i.test(r.name));
-    if (socialIn && AP.loc === body.loc && (LOCS[body.loc] || {}).approve === "on") {
-      $("pushOut").innerHTML += `<div class="ok" style="margin-top:8px">Next: approve the social post. <a href="#approveCard">Go to Approve social ↑</a></div>`;
-      if ($("apPass").value) await loadApprove();
-      $("approveCard").scrollIntoView({ behavior: "smooth" });
+    out.innerHTML = pushLines(j);
+    const first = (body.email && body.email.html ? 1 : 0) + (body.sms && body.sms.text ? 1 : 0); // results come back in the order sent
+    for (let k = 0; k < posts.length; k++) {
+      const r = j.results[first + k], p = posts[k], who = posts.length > 1 ? `${esc((r && r.parentName) || "Post")}: ` : "";
+      if (!r || r.action === "failed") { out.innerHTML += `<div class="err">${who}Not scheduled, because it didn't save to ClickUp.</div>`; continue; }
+      pushBusy(posts.length > 1 ? `Scheduling ${k + 1} of ${posts.length}…` : "Scheduling…");
+      try {
+        const a = await apApi("/api/kc/approve", { method: "POST", body: JSON.stringify({ loc: body.loc, taskId: r.id, date: p.due, time, caption: p.caption, overLimit: over.length > 0 }) });
+        out.innerHTML += `<div class="ok">✓ ${who}<b>Scheduled for ${esc(a.at)}</b>, on Facebook and Instagram. ${monthName(p.due.slice(0, 7))}: ${a.count} of ${a.owed}. ${esc(a.note || "")}</div>`;
+      } catch (e) {
+        const known = e.body && e.body.error;
+        out.innerHTML += `<div class="err">${who}${known ? `${e.body.unsure ? "" : "Saved in ClickUp but not scheduled. "}${esc(e.message)}` : "Saved in ClickUp, but no clear answer came back about scheduling. Check GoHighLevel's Social Planner before trying again."}</div>`;
+      }
     }
-  } catch (e) { $("pushOut").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
-  finally { $("push").disabled = false; $("pushStatus").textContent = ""; }
+    if (AP.loc === body.loc) loadApprove();
+  } catch (e) { out.innerHTML += `<div class="err">${esc(e.message)}</div>`; }
+  finally { pushBusy(""); }
 };
 
 // ---------- boot ----------
