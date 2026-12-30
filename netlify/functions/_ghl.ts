@@ -1,10 +1,10 @@
-// Shared helpers for the "Approve social" step on /kc.
+// Shared helpers for the "Approve social" step on /kc and /cn.
 // It schedules a ClickUp SOCIAL card straight into that studio's GoHighLevel Social Planner.
 // No secrets live here. Netlify env vars:
 //   SOCIAL_APPROVE_PASSCODE  — REQUIRED. The page is public, so nothing can be scheduled without it.
 //   GHL_SOCIAL_<STUDIO>      — one GoHighLevel private integration token per studio (sub-account level), scopes:
 //                              socialplanner/account.readonly, socialplanner/post.readonly, socialplanner/post.write
-// To add a studio: add a row to STUDIOS and its token on Netlify.
+// To add a studio: add a row to STUDIOS (or CENTERS for Code Ninjas) and its token on Netlify.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { env, json, TYPE_IDS } from "./_kc.js";
 
@@ -12,7 +12,8 @@ export interface SocialStudio {
   ghl: string;       // GoHighLevel location id
   tokenEnv: string;
   tz: string;
-  owed: number;      // posts a month on the Kidcreate menu
+  owed: number;      // posts a month on the brand's menu
+  fbOnlyOk?: boolean; // no Instagram connected: post to Facebook alone instead of stopping
   banned?: RegExp;   // words this studio never allows in a post
 }
 
@@ -30,9 +31,39 @@ export const STUDIOS: Record<string, SocialStudio> = {
   woodbury: { ghl: "kGmleWHw3mQGMhRymDgL", tokenEnv: "GHL_SOCIAL_WOODBURY", tz: "America/Chicago", owed: 12 },
 };
 
+// Code Ninjas centers that get social from us (12/30/2026). Ids are the ones in _cn.ts. Each stays off until its key is on Netlify.
+// Brookfield, Draper and Port Credit have no Instagram connected in GoHighLevel, so they post to Facebook alone.
+// Missing on purpose, no GoHighLevel id on file yet: Brampton West, Clairemont, Maple Ridge.
+export const CENTERS: Record<string, SocialStudio> = {
+  AlisoViejo: { ghl: "GJ0BNp919OBIDJdBTICP", tokenEnv: "GHL_SOCIAL_CN_ALISO_VIEJO", tz: "America/Los_Angeles", owed: 12 },
+  Barrhaven: { ghl: "t7wPgNLXStdY9WaaToQr", tokenEnv: "GHL_SOCIAL_CN_BARRHAVEN", tz: "America/Toronto", owed: 12 },
+  Brookfield: { ghl: "6GkTte4XLqeutTlHbgwF", tokenEnv: "GHL_SOCIAL_CN_BROOKFIELD", tz: "America/Chicago", owed: 12, fbOnlyOk: true },
+  Broomfield: { ghl: "c2axWWIN4Qv8nnSBM4lM", tokenEnv: "GHL_SOCIAL_CN_BROOMFIELD", tz: "America/Denver", owed: 12 },
+  Burke: { ghl: "YTp8ic1FeOsD8bm3QmZj", tokenEnv: "GHL_SOCIAL_CN_BURKE", tz: "America/New_York", owed: 12 },
+  Covington: { ghl: "hw5gIO824P855zChqJir", tokenEnv: "GHL_SOCIAL_CN_COVINGTON", tz: "America/Los_Angeles", owed: 12 },
+  Draper: { ghl: "Vj0mJkg0APYW539KxQME", tokenEnv: "GHL_SOCIAL_CN_DRAPER", tz: "America/Denver", owed: 12, fbOnlyOk: true },
+  ElSegundo: { ghl: "oB7ltVQOtWHt36rQHHkS", tokenEnv: "GHL_SOCIAL_CN_EL_SEGUNDO", tz: "America/Los_Angeles", owed: 12 },
+  Glendale: { ghl: "QWOQ9O0Tg5Aif2uLR4Sy", tokenEnv: "GHL_SOCIAL_CN_GLENDALE", tz: "America/Phoenix", owed: 12 },
+  Holladay: { ghl: "YgKcREPc1PndZPPksI6c", tokenEnv: "GHL_SOCIAL_CN_HOLLADAY", tz: "America/Denver", owed: 12 },
+  LaderaRanch: { ghl: "AUb2zDC5OmHG29TVJgPz", tokenEnv: "GHL_SOCIAL_CN_LADERA_RANCH", tz: "America/Los_Angeles", owed: 12 },
+  MiraMesa: { ghl: "ePKXD39Hm59S5h5tByUY", tokenEnv: "GHL_SOCIAL_CN_MIRA_MESA", tz: "America/Los_Angeles", owed: 12 },
+  Newcastle: { ghl: "EhwEuSBxogrkRBNmILLU", tokenEnv: "GHL_SOCIAL_CN_NEWCASTLE", tz: "America/Los_Angeles", owed: 12 },
+  NewportBeach: { ghl: "jmdPCDWDJDA4XrVs3jsW", tokenEnv: "GHL_SOCIAL_CN_NEWPORT_BEACH", tz: "America/Los_Angeles", owed: 12 },
+  Oviedo: { ghl: "W8lorSeLZgUnsdGSu4Xe", tokenEnv: "GHL_SOCIAL_CN_OVIEDO", tz: "America/New_York", owed: 12 },
+  PalosVerdes: { ghl: "nBjUvo0NAaFFb7Arv5bV", tokenEnv: "GHL_SOCIAL_CN_PALOS_VERDES", tz: "America/Los_Angeles", owed: 12 },
+  PortCredit: { ghl: "LqB0lnJIYCOYB4lYkLKJ", tokenEnv: "GHL_SOCIAL_CN_PORT_CREDIT", tz: "America/Toronto", owed: 12, fbOnlyOk: true },
+  Reno: { ghl: "RUO1FZ2eawHCc8Bgz7UT", tokenEnv: "GHL_SOCIAL_CN_RENO", tz: "America/Los_Angeles", owed: 12 },
+  RichmondHill: { ghl: "VKk2lDR3SbeMBwRRlRxE", tokenEnv: "GHL_SOCIAL_CN_RICHMOND_HILL", tz: "America/Toronto", owed: 12 },
+  TegaCay: { ghl: "q0vjW9ezeHk2NPCD1cco", tokenEnv: "GHL_SOCIAL_CN_TEGA_CAY", tz: "America/New_York", owed: 12 },
+  Tucson: { ghl: "72dFXDfuqesXobs49awi", tokenEnv: "GHL_SOCIAL_CN_TUCSON", tz: "America/Phoenix", owed: 12 },
+  WalthamNewton: { ghl: "ehrYXAk2z6obuRl315Ly", tokenEnv: "GHL_SOCIAL_CN_WALTHAM_NEWTON", tz: "America/New_York", owed: 12 },
+  WaterfordLakes: { ghl: "qxVP4jEom3gQg9eY57Fp", tokenEnv: "GHL_SOCIAL_CN_WATERFORD_LAKES", tz: "America/New_York", owed: 12 },
+  Westshore: { ghl: "AiVrHzWswqfDhJTENNII", tokenEnv: "GHL_SOCIAL_CN_WESTSHORE", tz: "America/Vancouver", owed: 12 },
+};
+
 const GHL_USER = "QnHQwwv5SqA2VDrgiIYt"; // Amy's GoHighLevel user id (who the post is credited to)
 
-export const studioReady = (id: string) => !!(STUDIOS[id] && env(STUDIOS[id].tokenEnv) && env("SOCIAL_APPROVE_PASSCODE"));
+export const keyReady = (s?: SocialStudio) => !!(s && env(s.tokenEnv) && env("SOCIAL_APPROVE_PASSCODE"));
 export const isSocial = (t: any) => Number(t?.custom_item_id) === TYPE_IDS.SOCIAL || /^SOCIALS?\b/i.test(String(t?.name || "").trim());
 
 // Fails closed: no passcode on Netlify means the feature is off.
@@ -118,16 +149,18 @@ export const sameCaption = (a: string, b: string) => {
 };
 
 // The studio's Facebook page + Instagram, freshly read (the ids change when an account is reconnected).
-export async function accounts(s: SocialStudio): Promise<string[]> {
+export async function accounts(s: SocialStudio): Promise<{ ids: string[]; on: string }> {
   const list = (await ghl(s, "/accounts"))?.results?.accounts || [];
-  return ["facebook", "instagram"].map((platform) => {
-    const name = platform === "facebook" ? "Facebook" : "Instagram";
+  const ids: string[] = [], names: string[] = [];
+  for (const [platform, name] of [["facebook", "Facebook"], ["instagram", "Instagram"]]) {
     const a = list.filter((x: any) => x.platform === platform && !x.deleted && x.active !== false);
-    if (!a.length) throw new GhlError(`This studio's ${name} isn't connected in GoHighLevel.`, 409);
-    if (a.length > 1) throw new GhlError(`This studio has more than one ${name} account in GoHighLevel, so the app can't tell which to use.`, 409);
-    if (a[0].isExpired) throw new GhlError(`This studio's ${name} needs to be reconnected in GoHighLevel.`, 409);
-    return a[0].id;
-  });
+    if (!a.length && platform === "instagram" && s.fbOnlyOk) continue;
+    if (!a.length) throw new GhlError(`This location's ${name} isn't connected in GoHighLevel.`, 409);
+    if (a.length > 1) throw new GhlError(`This location has more than one ${name} account in GoHighLevel, so the app can't tell which to use.`, 409);
+    if (a[0].isExpired) throw new GhlError(`This location's ${name} needs to be reconnected in GoHighLevel.`, 409);
+    ids.push(a[0].id); names.push(name);
+  }
+  return { ids, on: names.join(" + ") };
 }
 
 // Image links on a SOCIAL card (public https JPG/PNG only).

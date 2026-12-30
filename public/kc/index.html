@@ -1149,7 +1149,7 @@ $("schedule").onclick = async () => {
       pushBusy(posts.length > 1 ? `Scheduling ${k + 1} of ${posts.length}…` : "Scheduling…");
       try {
         const a = await apApi("/api/kc/approve", { method: "POST", body: JSON.stringify({ loc: body.loc, taskId: r.id, date: p.due, time, caption: p.caption, overLimit: over.length > 0 }) });
-        out.innerHTML += `<div class="ok">✓ ${who}<b>Scheduled for ${esc(a.at)}</b>, on Facebook and Instagram. ${monthName(p.due.slice(0, 7))}: ${a.count} of ${a.owed}. ${esc(a.note || "")}</div>`;
+        out.innerHTML += `<div class="ok">✓ ${who}<b>Scheduled for ${esc(a.at)}</b>, on ${esc((a.on || "Facebook + Instagram").replace(" + ", " and "))}. ${monthName(p.due.slice(0, 7))}: ${a.count} of ${a.owed}. ${esc(a.note || "")}</div>`;
       } catch (e) {
         const known = e.body && e.body.error;
         out.innerHTML += `<div class="err">${who}${known ? `${e.body.unsure ? "" : "Saved in ClickUp but not scheduled. "}${esc(e.message)}` : "Saved in ClickUp, but no clear answer came back about scheduling. Check GoHighLevel's Social Planner before trying again."}</div>`;
